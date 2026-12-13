@@ -1,5 +1,7 @@
 # 《表面队友》(Surface Teammates)
 
+🌐 **在线公网联机地址**：[https://surface-teammates.onrender.com](https://surface-teammates.onrender.com)
+
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/xwh353669164/teamGame)
 
 一款**即开即玩、手机与电脑跨端同服联机、零外部美术/音频素材、可直接免费部署到 Render** 的 2D 俯视角多人暗阵营社交推理闯关游戏。

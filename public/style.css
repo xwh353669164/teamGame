@@ -149,6 +149,8 @@ input {
   font-size: 14px;
   padding: 10px 16px;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: transform 0.1s ease, background 0.15s ease, opacity 0.15s;
   color: #fff;
 }
