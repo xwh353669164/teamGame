@@ -1428,9 +1428,10 @@ function stepPlayingRoom(room) {
     let moveVx = 0;
     let moveVy = 0;
 
-    if (p.knockbackTimer > 0) {
-      // 击退期间无法主动移动
-      p.knockbackTimer = Math.max(0, p.knockbackTimer - DT);
+    if (p.knockbackTimer > 1e-6) {
+      // 击退期间无法主动移动（用 1e-6 容差消除浮点累积误差，确保 0.25s 精确为 5 个 tick = 100px）
+      p.knockbackTimer -= DT;
+      if (p.knockbackTimer < 1e-6) p.knockbackTimer = 0;
       moveVx = p.knockbackVx;
       moveVy = p.knockbackVy;
     } else {
