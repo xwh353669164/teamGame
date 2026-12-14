@@ -1,6 +1,10 @@
 /**
  * levels.js
- * 3 张 20x14 预设关卡矩阵、符号解析器、阵营/外观定义与秘密副任务池
+ * 5 张 20x14 主题关卡矩阵、符号解析器、阵营/外观定义、4 大搅局道具与 7 类秘密副任务池
+ * 符号图例：
+ *   #=墙、.=地板、S=出生点、G=终点大门、A/B=双人联动踏板、T=定时尖刺、P=深渊/熔岩、
+ *   Z=同心扫描圈、O=双向时空传送门、J=弹射蹦床、
+ *   C=普通金币、1=红队水晶、2=蓝队水晶、M=烟雾弹、D=伪装卡、F=冰冻雷、R=疾风靴、K=王冠
  */
 
 const GRID_COLS = 20;
@@ -16,7 +20,7 @@ const TEAMS = {
   3: { id: 3, name: '翡翠阵营', shortName: '绿队', color: '#34d399', bg: 'rgba(52, 211, 153, 0.18)' }
 };
 
-// 角色外观糖果色池（仅作外观区分，与真实阵营完全无关，防止看颜色猜阵营）
+// 角色外观糖果色池（仅作外观区分，与真实阵营完全无关，严防看颜色猜阵营）
 const AVATAR_COLORS = [
   '#fb923c', // 活力橙
   '#c084fc', // 幻影紫
@@ -30,7 +34,7 @@ const AVATAR_COLORS = [
   '#fcd34d'  // 奶油金
 ];
 
-// 道具定义
+// 4 大搅局道具定义
 const ITEM_TYPES = {
   SMOKE: {
     id: 'SMOKE',
@@ -41,6 +45,16 @@ const ITEM_TYPES = {
     id: 'DISGUISE',
     name: '伪装卡',
     desc: '激活后下一次参与扫描圈时按相反阵营计入结果'
+  },
+  FREEZE: {
+    id: 'FREEZE',
+    name: '冰冻雷',
+    desc: '引爆半径115px寒冰环，冻住周围其他玩家2.2秒无法移动'
+  },
+  TURBO: {
+    id: 'TURBO',
+    name: '疾风靴',
+    desc: '4.5秒内移速暴涨+45%且免疫推搡击退，夺冠冲门神器'
   }
 };
 
@@ -63,7 +77,7 @@ const SIDE_QUESTS = [
   {
     id: 'COLLECT_COINS',
     title: '赏金猎人',
-    desc: '本关累计拾取 4 枚普通金币',
+    desc: '本关累计拾取 4 枚金币或黄金宝箱',
     target: 4,
     reward: 25
   },
@@ -80,16 +94,31 @@ const SIDE_QUESTS = [
     desc: '本关全程不掉深渊/不踩尖刺且成功进门',
     target: 1,
     reward: 25
+  },
+  {
+    id: 'USE_ITEM',
+    title: '整蛊专家',
+    desc: '本关成功捡取并使用任意 1 个搅局道具',
+    target: 1,
+    reward: 25
+  },
+  {
+    id: 'HOLD_PLATE',
+    title: '模范开门人',
+    desc: '大门解锁瞬间正踩在 A 或 B 联动踏板上',
+    target: 1,
+    reward: 25
   }
 ];
 
-// 3 张精确 20 × 14 预设关卡矩阵
+// 5 张精确 20 × 14 主题关卡矩阵
 const RAW_LEVELS = [
   {
     index: 0,
     number: 1,
+    theme: 'ice',
     name: '破冰广场',
-    subtitle: '踩住 A/B 双人踏板开启大门，利用中央扫描圈试探敌友！',
+    subtitle: '踩住 A/B 双人踏板维持 2 秒解锁大门，第 25 秒天降黄金宝箱！',
     baseScanRequired: 2,
     rows: [
       '####################',
@@ -111,8 +140,9 @@ const RAW_LEVELS = [
   {
     index: 1,
     number: 2,
+    theme: 'bridge',
     name: '罗生门独木桥',
-    subtitle: '两侧窄桥深渊环伺，小心背后的推搡与烟雾掩护！',
+    subtitle: '两侧窄木桥深渊环伺，小心背后的推搡与浓雾偷袭！',
     baseScanRequired: 2,
     rows: [
       '####################',
@@ -134,8 +164,57 @@ const RAW_LEVELS = [
   {
     index: 2,
     number: 3,
+    theme: 'portal',
+    name: '时空蹦床乐园',
+    subtitle: '双向传送门瞬移全场、弹射蹦床飞跃突袭，冰冻雷与疾风靴初登场！',
+    baseScanRequired: 2,
+    rows: [
+      '####################',
+      '########GGGG########',
+      '#A..C..........C..B#',
+      '#.##..J.T..T.J..##.#',
+      '#O.....1....2.....F#',
+      '#..##...ZZZZ...##..#',
+      '#..C....ZZZZ....C..#',
+      '#..##....R.....##..#',
+      '#M..J..........J..O#',
+      '#..###..C..C..###..#',
+      '#.......D..........#',
+      '#.......SSSS.......#',
+      '#.......SSSS.......#',
+      '####################'
+    ]
+  },
+  {
+    index: 3,
+    number: 4,
+    theme: 'lava',
+    name: '熔岩机关工坊',
+    subtitle: '熔岩裂谷与尖刺迷阵交错，四大道具全齐，抢宝箱还是先开门？',
+    baseScanRequired: 2,
+    rows: [
+      '####################',
+      '########GGGG########',
+      '#A.T...C....C...T.B#',
+      '#..#..PPP..PPP..#..#',
+      '#..1...J....J...2..#',
+      '#PP#....ZZZZ....#PP#',
+      '#PP.F...ZZZZ...R.PP#',
+      '#PP#..T......T..#PP#',
+      '#..C...#M..D#...C..#',
+      '#..###........###..#',
+      '#O....C......C....O#',
+      '#.......SSSS.......#',
+      '#.......SSSS.......#',
+      '####################'
+    ]
+  },
+  {
+    index: 4,
+    number: 5,
+    theme: 'royal',
     name: '王冠大逃杀',
-    subtitle: '开局 5 秒刷新高分王冠(+50分)，伪装卡登场，决战时刻！',
+    subtitle: '终极决战！开局 10 秒刷高分王冠(+50分)，伪装卡与全员混战！',
     baseScanRequired: 3, // 若房间总人数为 3 人则服务端自动降为 2 人
     rows: [
       '####################',
@@ -157,21 +236,33 @@ const RAW_LEVELS = [
 ];
 
 /**
+ * 根据对局总关数返回本局要游玩的关卡索引序列
+ * - 3 关快速模式：第 1 关(破冰广场)、第 2 关(罗生门独木桥)、第 5 关(王冠大逃杀)
+ * - 5 关完整派对模式：全部 5 大主题关卡按顺序体验
+ */
+function getLevelSequence(matchRounds = 5) {
+  if (matchRounds === 3) return [0, 1, 4];
+  return [0, 1, 2, 3, 4];
+}
+
+/**
  * 解析指定关卡矩阵为服务端模拟与客户端渲染所需的结构化数据
- * @param {number} levelIndex 关卡索引 (0 ~ 2)
+ * @param {number} rawIndex RAW_LEVELS 中的关卡索引 (0 ~ 4)
  * @param {number} teamCount 本局阵营数量 (2 或 3)
  * @param {number} playerCount 本局玩家总人数 (3 ~ 8)
+ * @param {number} displayNumber 本局内展示的第几关 (1 ~ totalRounds)
+ * @param {number} totalRounds 本局总关数 (3 或 5)
  */
-function parseLevel(levelIndex, teamCount = 2, playerCount = 3) {
-  const raw = RAW_LEVELS[levelIndex];
+function parseLevel(rawIndex, teamCount = 2, playerCount = 3, displayNumber = null, totalRounds = 5) {
+  const raw = RAW_LEVELS[rawIndex];
   if (!raw) {
-    throw new Error(`无效的关卡索引: ${levelIndex}`);
+    throw new Error(`无效的关卡索引: ${rawIndex}`);
   }
   if (raw.rows.length !== GRID_ROWS) {
     throw new Error(`关卡 ${raw.name} 行数错误: 期望 ${GRID_ROWS}, 实际 ${raw.rows.length}`);
   }
 
-  const grid = []; // 静态地形字符二维数组: '#', '.', 'S', 'G', 'A', 'B', 'T', 'P', 'Z'
+  const grid = []; // 静态地形字符二维数组: '#', '.', 'S', 'G', 'A', 'B', 'T', 'P', 'Z', 'O', 'J'
   const walls = [];
   const spawns = [];
   const goals = [];
@@ -180,6 +271,9 @@ function parseLevel(levelIndex, teamCount = 2, playerCount = 3) {
   const spikes = [];
   const pits = [];
   const scanTiles = [];
+  const portals = [];
+  const jumpPads = [];
+  const safeFloors = []; // 供中期“空投黄金宝箱”随机挑选安全落点
 
   const coins = [];
   const crystals = [];
@@ -233,14 +327,24 @@ function parseLevel(levelIndex, teamCount = 2, playerCount = 3) {
           gridRow.push('Z');
           scanTiles.push(tileInfo);
           break;
+        case 'O':
+          gridRow.push('O');
+          portals.push(tileInfo);
+          break;
+        case 'J':
+          gridRow.push('J');
+          jumpPads.push(tileInfo);
+          break;
         case 'C':
           gridRow.push('.');
           coins.push({
-            id: `coin_${levelIndex}_${entitySeq++}`,
+            id: `coin_${rawIndex}_${entitySeq++}`,
             col: c,
             row: r,
             x: cx,
             y: cy,
+            value: 10,
+            isChest: false,
             collected: false
           });
           break;
@@ -248,7 +352,7 @@ function parseLevel(levelIndex, teamCount = 2, playerCount = 3) {
         case '2':
           gridRow.push('.');
           crystals.push({
-            id: `crystal_${levelIndex}_${entitySeq++}`,
+            id: `crystal_${rawIndex}_${entitySeq++}`,
             teamId: ch === '1' ? 1 : 2,
             col: c,
             row: r,
@@ -259,27 +363,19 @@ function parseLevel(levelIndex, teamCount = 2, playerCount = 3) {
           break;
         case 'M':
           gridRow.push('.');
-          items.push({
-            id: `item_${levelIndex}_${entitySeq++}`,
-            type: 'SMOKE',
-            col: c,
-            row: r,
-            x: cx,
-            y: cy,
-            collected: false
-          });
+          items.push({ id: `item_${rawIndex}_${entitySeq++}`, type: 'SMOKE', col: c, row: r, x: cx, y: cy, collected: false });
           break;
         case 'D':
           gridRow.push('.');
-          items.push({
-            id: `item_${levelIndex}_${entitySeq++}`,
-            type: 'DISGUISE',
-            col: c,
-            row: r,
-            x: cx,
-            y: cy,
-            collected: false
-          });
+          items.push({ id: `item_${rawIndex}_${entitySeq++}`, type: 'DISGUISE', col: c, row: r, x: cx, y: cy, collected: false });
+          break;
+        case 'F':
+          gridRow.push('.');
+          items.push({ id: `item_${rawIndex}_${entitySeq++}`, type: 'FREEZE', col: c, row: r, x: cx, y: cy, collected: false });
+          break;
+        case 'R':
+          gridRow.push('.');
+          items.push({ id: `item_${rawIndex}_${entitySeq++}`, type: 'TURBO', col: c, row: r, x: cx, y: cy, collected: false });
           break;
         case 'K':
           gridRow.push('.');
@@ -288,13 +384,16 @@ function parseLevel(levelIndex, teamCount = 2, playerCount = 3) {
         case '.':
         default:
           gridRow.push('.');
+          if (r >= 2 && r <= 10 && c >= 2 && c <= 17) {
+            safeFloors.push(tileInfo);
+          }
           break;
       }
     }
     grid.push(gridRow);
   }
 
-  // 若本局为 3 阵营模式，自动将距离地图中心 (400, 280) 最近的 1 枚普通金币升级为第 3 阵营暗标水晶
+  // 若本局为 3 阵营模式，自动将距离地图中心最近的 1 枚普通金币升级为第 3 阵营暗标水晶
   if (teamCount >= 3 && coins.length > 0) {
     const centerX = CANVAS_WIDTH / 2;
     const centerY = CANVAS_HEIGHT / 2;
@@ -311,7 +410,7 @@ function parseLevel(levelIndex, teamCount = 2, playerCount = 3) {
     }
     const upgraded = coins.splice(bestIdx, 1)[0];
     crystals.push({
-      id: `crystal_${levelIndex}_${entitySeq++}`,
+      id: `crystal_${rawIndex}_${entitySeq++}`,
       teamId: 3,
       col: upgraded.col,
       row: upgraded.row,
@@ -321,7 +420,6 @@ function parseLevel(levelIndex, teamCount = 2, playerCount = 3) {
     });
   }
 
-  // 计算扫描圈包围盒（方便前端绘制与 AI 寻路定位）
   let scanBounds = null;
   if (scanTiles.length > 0) {
     let minCol = Infinity, maxCol = -Infinity, minRow = Infinity, maxRow = -Infinity;
@@ -341,15 +439,17 @@ function parseLevel(levelIndex, teamCount = 2, playerCount = 3) {
     };
   }
 
-  // 第 3 关需要 3 人，若房间仅 3 人则自动降为 2 人
+  // 终局王冠关默认 3 人扫描，若房间仅 3 人则自动降为 2 人
   let scanRequired = raw.baseScanRequired;
-  if (levelIndex === 2 && playerCount <= 3) {
+  if (rawIndex === 4 && playerCount <= 3) {
     scanRequired = 2;
   }
 
   return {
     index: raw.index,
-    number: raw.number,
+    theme: raw.theme,
+    number: displayNumber || raw.number,
+    totalRounds,
     name: raw.name,
     subtitle: raw.subtitle,
     scanRequired,
@@ -363,6 +463,9 @@ function parseLevel(levelIndex, teamCount = 2, playerCount = 3) {
     pits,
     scanTiles,
     scanBounds,
+    portals,
+    jumpPads,
+    safeFloors,
     coins,
     crystals,
     items,
@@ -381,5 +484,6 @@ module.exports = {
   ITEM_TYPES,
   SIDE_QUESTS,
   RAW_LEVELS,
+  getLevelSequence,
   parseLevel
 };

@@ -98,15 +98,15 @@
           <div class="guide-item g-yellow">
             <span class="g-num">03</span>
             <div>
-              <strong>金光水晶、扫描圈与道具</strong>
-              <p>己方水晶自带金光（+30分，误食敌方 -10分）；凑人数站进扫描圈验明敌友；善用烟雾弹匿名与伪装卡反色搅局。</p>
+              <strong>5 大主题关卡与 4 大搅局道具</strong>
+              <p>每关第 25 秒空投 <strong>+25分黄金宝箱</strong>！善用传送门、弹射蹦床，以及烟雾弹、伪装卡、<strong>冰冻雷</strong>与<strong>疾风靴</strong>掌控全场。</p>
             </div>
           </div>
           <div class="guide-item g-purple">
             <span class="g-num">04</span>
             <div>
               <strong>终局认亲与人均分夺冠</strong>
-              <p>3 关后秘密投票指认队友（全对额外 +40 分），最终按<strong>阵营人均分</strong>决定冠军，并颁发 4 大趣味称号！</p>
+              <p>5 关完整派对（或 3 关快速局）后秘密投票指认队友（全对额外 +40 分），按<strong>阵营人均分</strong>决胜并颁发 4 大称号！</p>
             </div>
           </div>
         </div>
@@ -171,6 +171,14 @@
             <div id="lobby-validation-msg" class="validation-msg ok">等待至少 3 名玩家加入</div>
           </div>
 
+          <div class="rounds-mode-box">
+            <span class="rounds-mode-label">局数赛制</span>
+            <div class="rounds-mode-btns">
+              <button id="btn-rounds-5" class="btn btn-chip active" type="button">5关完整派对</button>
+              <button id="btn-rounds-3" class="btn btn-chip" type="button">3关快速局</button>
+            </div>
+          </div>
+
           <div class="solo-toggle-box">
             <label class="modern-switch-row" for="chk-solo-bots">
               <div class="switch-text">
@@ -199,33 +207,47 @@
   <section id="screen-game" class="screen">
     <header class="game-hud-topbar">
       <div class="hud-left">
-        <span id="hud-level-title" class="hud-level">第 1/3 关 · 破冰广场</span>
-        <span id="hud-door-status" class="hud-pill locked">大门未开 (踩A+B)</span>
+        <div class="hud-stage-pill">
+          <span id="hud-stage-badge" class="stage-num-chip">1/5</span>
+          <span id="hud-level-title" class="hud-level">破冰广场</span>
+        </div>
+        <div id="hud-door-status" class="hud-pill locked">
+          <span id="hud-door-bar" class="door-mini-bar"></span>
+          <span id="hud-door-text" class="door-label-text">大门未开 (踩A+B)</span>
+        </div>
       </div>
+
       <div class="hud-center">
-        <span id="hud-timer" class="hud-timer">75.0s</span>
-        <span id="hud-escape-progress" class="hud-pill progress-pill">进门 0/3 (需≥2人)</span>
+        <div class="hud-scoreboard-pill">
+          <span id="hud-timer" class="hud-timer">90.0s</span>
+          <span class="hud-sep"></span>
+          <span id="hud-escape-progress" class="hud-escape-text">进门 0/3 · 需≥2人</span>
+          <span id="hud-airdrop-pill" class="hud-airdrop-chip">空投 25s</span>
+        </div>
       </div>
+
       <div class="hud-right">
-        <span id="hud-ping" class="hud-ping" title="当前网络延迟">--ms</span>
         <span id="hud-my-score" class="hud-score">0 分</span>
-        <button id="btn-fullscreen-land" class="btn btn-dark btn-xs" type="button" title="切换全屏/横竖屏">横屏</button>
-        <button id="btn-mute-game" class="btn btn-dark btn-xs btn-mute-toggle" type="button" aria-label="静音开关">🔊</button>
+        <span id="hud-ping" class="hud-ping" title="当前网络延迟">--ms</span>
+        <button id="btn-fullscreen-land" class="hud-icon-btn" type="button" title="切换全屏/横竖屏">全屏</button>
+        <button id="btn-mute-game" class="hud-icon-btn btn-mute-toggle" type="button" aria-label="静音开关">🔊</button>
       </div>
     </header>
 
     <div class="game-stage-area">
       <aside id="private-hud-card" class="private-hud-card">
+        <div class="hud-card-tag">AGENT DOSSIER · 仅你可见</div>
         <div id="hud-team-badge" class="team-secret-badge">
           <span class="dot"></span>
           <div class="team-texts">
-            <strong id="hud-team-name">阵营：绯红阵营</strong>
+            <strong id="hud-team-name">绯红阵营</strong>
             <small id="hud-pattern-text">格局: 2人 vs 1人</small>
           </div>
         </div>
-        <div class="quest-box">
+        <div id="hud-quest-box" class="quest-box">
+          <span class="quest-pin" aria-hidden="true"></span>
           <div class="quest-head">
-            <span>秘密副任务 (+25)</span>
+            <span>秘密任务 (+25)</span>
             <strong id="hud-quest-status">0/2</strong>
           </div>
           <p id="hud-quest-desc">本关内成功推搡任意玩家 2 次</p>
@@ -234,7 +256,7 @@
           <span id="hud-item-icon" class="item-icon">🎒</span>
           <div class="item-texts">
             <strong id="hud-item-name">无道具</strong>
-            <small id="hud-item-hint">拾取 烟雾/伪装 (按E)</small>
+            <small id="hud-item-hint">拾取 烟雾/伪装/冰冻/疾风</small>
           </div>
         </div>
         <div class="pc-controls-hint">
@@ -243,7 +265,7 @@
         </div>
       </aside>
 
-      <div id="canvas-wrap" class="canvas-wrap">
+      <div id="canvas-wrap" class="canvas-wrap theme-ice">
         <canvas id="game-canvas" width="800" height="560"></canvas>
         <div id="event-banner" class="event-banner hidden"></div>
         <div id="spectate-bar" class="spectate-bar hidden">
@@ -252,10 +274,25 @@
       </div>
 
       <div id="emote-bar" class="emote-bar">
-        <button class="emote-btn" data-emote="1" type="button" title="快捷键 1">❓</button>
-        <button class="emote-btn" data-emote="2" type="button" title="快捷键 2">❗</button>
-        <button class="emote-btn" data-emote="3" type="button" title="快捷键 3">😄</button>
-        <button class="emote-btn" data-emote="4" type="button" title="快捷键 4">😡</button>
+        <button class="emote-btn" data-emote="1" type="button" title="快捷键 1"><span>❓</span><i class="ekey">1</i></button>
+        <button class="emote-btn" data-emote="2" type="button" title="快捷键 2"><span>❗</span><i class="ekey">2</i></button>
+        <button class="emote-btn" data-emote="3" type="button" title="快捷键 3"><span>😄</span><i class="ekey">3</i></button>
+        <button class="emote-btn" data-emote="4" type="button" title="快捷键 4"><span>😡</span><i class="ekey">4</i></button>
+      </div>
+
+      <!-- 桌面端右下角街机技能盘（触屏设备自动隐藏，绝不与摇杆/触控键冲突） -->
+      <div id="pc-skill-bar" class="pc-skill-bar">
+        <button id="pc-btn-item" class="pc-skill-btn pc-item-pad empty" type="button" title="使用道具 (快捷键 E)">
+          <span class="pc-keycap">E</span>
+          <span id="pc-item-icon" class="pc-skill-ico">🎒</span>
+          <strong id="pc-item-name">道具空</strong>
+        </button>
+        <button id="pc-btn-push" class="pc-skill-btn pc-push-pad" type="button" title="扇形推搡 (快捷键 Space)">
+          <div id="pc-push-cd-mask" class="cd-mask"></div>
+          <span class="pc-keycap">SPACE</span>
+          <span class="pc-push-title">推搡</span>
+          <small id="pc-push-cd">就绪</small>
+        </button>
       </div>
 
       <div id="touch-controls" class="touch-controls">
@@ -290,7 +327,7 @@
       <div class="dossier-card">
         <div class="dossier-top-strip">
           <span class="secret-stamp">TOP SECRET</span>
-          <span class="dossier-stage-tag" id="intro-level-tag">STAGE 1 / 3</span>
+          <span class="dossier-stage-tag" id="intro-level-tag">STAGE 1 / 5</span>
           <span class="dossier-timer-badge"><strong id="intro-timer">5</strong>s</span>
         </div>
 

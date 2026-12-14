@@ -26,7 +26,9 @@
 
   const ITEM_META = {
     SMOKE: { icon: '💨', name: '烟雾弹', hint: '释放4.5s浓雾匿名(按E)' },
-    DISGUISE: { icon: '🎭', name: '伪装卡', hint: '下次扫描阵营反色(按E)' }
+    DISGUISE: { icon: '🎭', name: '伪装卡', hint: '下次扫描阵营反色(按E)' },
+    FREEZE: { icon: '❄️', name: '冰冻雷', hint: '冻住周围玩家2.2s(按E)' },
+    TURBO: { icon: '⚡', name: '疾风靴', hint: '4.5s加速+45%且免击退(按E)' }
   };
 
   // ======================== 1. Web Audio 实时合成音效引擎 ========================
@@ -150,6 +152,27 @@
           this.playTone(784, 987, 0.1, 'sine', 0.15, 0);
           this.playTone(1174, 1568, 0.22, 'sine', 0.16, 0.09);
           break;
+        case 'freeze': // 寒冰爆裂脆响
+          this.playTone(1560, 680, 0.16, 'triangle', 0.17, 0);
+          this.playTone(2093, 1046, 0.22, 'sine', 0.13, 0.04);
+          this.playNoiseBurst(0.14, 2400, 0.16);
+          break;
+        case 'turbo': // 疾风加速破风音
+          this.playTone(320, 1280, 0.22, 'sawtooth', 0.11, 0);
+          this.playTone(640, 1680, 0.18, 'triangle', 0.12, 0.06);
+          break;
+        case 'portal': // 时空传送门扭曲跃迁
+          this.playTone(280, 1120, 0.15, 'sine', 0.16, 0);
+          this.playTone(1120, 420, 0.16, 'triangle', 0.14, 0.1);
+          break;
+        case 'jump': // 弹射蹦床弹性起跳
+          this.playTone(240, 820, 0.18, 'sine', 0.18, 0);
+          break;
+        case 'airdrop': // 中场黄金宝箱空投号角
+          this.playTone(587.33, 587.33, 0.13, 'triangle', 0.16, 0);
+          this.playTone(783.99, 783.99, 0.14, 'triangle', 0.16, 0.11);
+          this.playTone(1174.66, 1174.66, 0.3, 'sine', 0.18, 0.22);
+          break;
         default:
           break;
       }
@@ -204,6 +227,7 @@
 
   const BASE_SPEED = 180;
   const CROWN_SPEED_MULT = 0.8;
+  const TURBO_SPEED_MULT = 1.45;
 
   const appState = {
     screen: 'entry',
@@ -224,8 +248,11 @@
 
     // 视觉特效池
     pushWaves: [],   // { x, y, angle, radius, age, maxAge }
+    ringWaves: [],   // { x, y, maxR, color, lineWidth, age, maxAge }
     floatTexts: [],  // { x, y, text, color, age, maxAge }
     particles: [],   // { x, y, vx, vy, color, size, age, maxAge }
+    shakeTime: 0,
+    shakeMag: 0,
     seenBannerId: null,
 
     // 输入状态（供客户端 0 延迟移动预测与服务端智能节流同步共用）
@@ -492,6 +519,15 @@
     msgEl.textContent = data.validationMessage;
     msgEl.className = 'validation-msg ' + (data.canStart ? 'ok' : 'bad');
 
+    // 局数赛制切换按钮（5关完整派对 / 3关快速局）
+    const curRounds = Number(data.matchRounds) === 3 ? 3 : 5;
+    if ($('btn-rounds-5') && $('btn-rounds-3')) {
+      $('btn-rounds-5').classList.toggle('active', curRounds === 5);
+      $('btn-rounds-3').classList.toggle('active', curRounds === 3);
+      $('btn-rounds-5').disabled = !isHost;
+      $('btn-rounds-3').disabled = !isHost;
+    }
+
     // 单人调试 AI 开关
     const chk = $('chk-solo-bots');
     chk.checked = Boolean(data.soloDebugMode);
@@ -515,22 +551,26 @@
     if (myTeam) {
       const badge = $('hud-team-badge');
       badge.style.borderColor = myTeam.color;
-      badge.style.background = `${myTeam.color}24`;
-      badge.querySelector('.dot').style.background = myTeam.color;
-      $('hud-team-name').textContent = `阵营：${myTeam.name}`;
+      badge.style.background = `${myTeam.color}26`;
+      const dot = badge.querySelector('.dot');
+      dot.style.background = myTeam.color;
+      dot.style.color = myTeam.color;
+      $('hud-team-name').textContent = myTeam.name;
       $('hud-team-name').style.color = myTeam.color;
     }
     if (patternText) {
-      $('hud-pattern-text').textContent = `本局格局：${patternText}`;
+      $('hud-pattern-text').textContent = `格局: ${patternText}`;
     }
     if (sideQuest) {
       $('hud-quest-desc').textContent = sideQuest.desc;
+      const qBox = $('hud-quest-box');
+      if (qBox) qBox.classList.toggle('done', Boolean(sideQuest.completed));
       if (sideQuest.completed) {
-        $('hud-quest-status').textContent = '已完成';
+        $('hud-quest-status').textContent = 'DONE ✓';
         $('hud-quest-status').style.color = '#15803d';
       } else {
         $('hud-quest-status').textContent = `${sideQuest.progress || 0}/${sideQuest.target}`;
-        $('hud-quest-status').style.color = '#b45309';
+        $('hud-quest-status').style.color = '#92400e';
       }
     }
   }
@@ -540,8 +580,10 @@
     appState.snapshot = null;
     appState.renderPlayers.clear();
     appState.pushWaves = [];
+    appState.ringWaves = [];
     appState.floatTexts = [];
     appState.particles = [];
+    appState.shakeTime = 0;
 
     showScreen('game');
     $('overlay-round-result').classList.add('hidden');
@@ -550,9 +592,13 @@
     $('event-banner').classList.add('hidden');
 
     const lv = payload.levelMeta;
-    $('intro-level-tag').textContent = `STAGE ${lv.number} / 3`;
+    const totalR = lv.totalRounds || 5;
+    $('intro-level-tag').textContent = `STAGE ${lv.number} / ${totalR}`;
     $('intro-level-name').textContent = `《${lv.name}》`;
     $('intro-level-sub').textContent = lv.subtitle;
+
+    const wrap = $('canvas-wrap');
+    if (wrap) wrap.className = `canvas-wrap theme-${lv.theme || 'ice'}`;
 
     const pill = $('intro-team-pill');
     pill.textContent = payload.myTeam.name;
@@ -568,7 +614,8 @@
     }
 
     $('intro-timer').textContent = Math.ceil(payload.stateTimer || 5);
-    $('hud-level-title').textContent = `第 ${lv.number}/3 关 · ${lv.name}`;
+    if ($('hud-stage-badge')) $('hud-stage-badge').textContent = `${lv.number}/${totalR}`;
+    $('hud-level-title').textContent = lv.name;
     $('hud-my-score').textContent = `${payload.myScore} 分`;
     applyPrivateIdentityHUD(payload.myTeam, payload.patternText, payload.mySideQuest);
   }
@@ -624,33 +671,60 @@
   }
 
   function updateHUDFromSnapshot(snap) {
-    $('hud-level-title').textContent = `第 ${snap.levelNumber}/3 关 · ${snap.levelName}`;
+    const totalR = snap.totalRounds || 5;
+    if ($('hud-stage-badge')) $('hud-stage-badge').textContent = `${snap.levelNumber}/${totalR}`;
+    $('hud-level-title').textContent = snap.levelName;
+
+    const wrap = $('canvas-wrap');
+    if (wrap && snap.levelTheme) {
+      const targetCls = `canvas-wrap theme-${snap.levelTheme}`;
+      if (wrap.className !== targetCls) wrap.className = targetCls;
+    }
 
     const doorEl = $('hud-door-status');
+    const doorBar = $('hud-door-bar');
+    const doorText = $('hud-door-text');
     if (snap.doorUnlocked) {
       doorEl.className = 'hud-pill unlocked';
-      doorEl.textContent = '大门已开启';
+      if (doorBar) doorBar.style.width = '100%';
+      if (doorText) doorText.textContent = '大门已开启';
     } else {
       const pct = Math.round((snap.doorProgress || 0) * 100);
       doorEl.className = 'hud-pill locked';
-      doorEl.textContent = pct > 0 ? `解锁中 ${pct}%` : '大门未开 (踩A+B)';
+      if (doorBar) doorBar.style.width = `${pct}%`;
+      if (doorText) doorText.textContent = pct > 0 ? `解锁中 ${pct}%` : '大门未开 (踩A+B)';
     }
 
     const timerEl = $('hud-timer');
     timerEl.textContent = `${snap.timeLeft.toFixed(1)}s`;
-    timerEl.classList.toggle('urgent', snap.timeLeft <= 10);
+    timerEl.classList.toggle('urgent', snap.timeLeft <= 12);
 
-    $('hud-escape-progress').textContent = `进门 ${snap.escapedCount}/${snap.totalPlayers} (需≥${snap.requiredEscapes}人)`;
+    $('hud-escape-progress').textContent = `进门 ${snap.escapedCount}/${snap.totalPlayers} · 需≥${snap.requiredEscapes}人`;
+
+    const airEl = $('hud-airdrop-pill');
+    if (airEl) {
+      if (snap.airdropSpawned) {
+        airEl.textContent = '宝箱已空降!';
+        airEl.classList.add('active');
+      } else {
+        const left = Math.ceil(snap.airdropCountdown || 0);
+        airEl.textContent = `空投 ${left}s`;
+        airEl.classList.remove('active');
+      }
+    }
+
     $('hud-my-score').textContent = `${snap.self.score} 分`;
 
     applyPrivateIdentityHUD(snap.self.myTeam, snap.self.patternText, snap.self.sideQuest);
 
-    // 更新道具栏与触屏道具按钮
+    // 更新道具栏、触屏道具键与桌面右下角技能盘
     const itemBox = $('hud-item-box');
     const touchItemBtn = $('btn-touch-item');
+    const pcItemBtn = $('pc-btn-item');
     if (snap.self.heldItem && ITEM_META[snap.self.heldItem]) {
-      const m = ITEM_META[snap.self.heldItem];
-      itemBox.classList.remove('empty');
+      const key = snap.self.heldItem;
+      const m = ITEM_META[key];
+      itemBox.className = `item-box item-${key}`;
       $('hud-item-icon').textContent = m.icon;
       $('hud-item-name').textContent = m.name;
       $('hud-item-hint').textContent = m.hint;
@@ -658,8 +732,14 @@
       touchItemBtn.classList.remove('disabled');
       $('touch-item-label').textContent = m.name;
       $('touch-item-sub').textContent = '点击释放';
+
+      if (pcItemBtn) {
+        pcItemBtn.className = `pc-skill-btn pc-item-pad item-${key}`;
+        $('pc-item-icon').textContent = m.icon;
+        $('pc-item-name').textContent = m.name;
+      }
     } else if (snap.self.disguiseActive) {
-      itemBox.classList.remove('empty');
+      itemBox.className = 'item-box item-DISGUISE';
       $('hud-item-icon').textContent = '🎭';
       $('hud-item-name').textContent = '伪装生效中';
       $('hud-item-hint').textContent = '下次参与扫描圈将反色计入';
@@ -667,28 +747,46 @@
       touchItemBtn.classList.add('disabled');
       $('touch-item-label').textContent = '已伪装';
       $('touch-item-sub').textContent = '待扫描';
+
+      if (pcItemBtn) {
+        pcItemBtn.className = 'pc-skill-btn pc-item-pad item-DISGUISE';
+        $('pc-item-icon').textContent = '🎭';
+        $('pc-item-name').textContent = '伪装中';
+      }
     } else {
-      itemBox.classList.add('empty');
+      itemBox.className = 'item-box empty';
       $('hud-item-icon').textContent = '🎒';
       $('hud-item-name').textContent = '无道具';
-      $('hud-item-hint').textContent = '拾取 M烟雾 / D伪装 (按E)';
+      $('hud-item-hint').textContent = '拾取 烟雾/伪装/冰冻/疾风';
 
       touchItemBtn.classList.add('disabled');
       $('touch-item-label').textContent = '道具';
       $('touch-item-sub').textContent = '空';
+
+      if (pcItemBtn) {
+        pcItemBtn.className = 'pc-skill-btn pc-item-pad empty';
+        $('pc-item-icon').textContent = '🎒';
+        $('pc-item-name').textContent = '道具空';
+      }
     }
 
-    // 更新触屏推搡按钮扇形冷却遮罩
+    // 更新触屏与桌面端推搡按钮扇形冷却遮罩
     const cd = snap.self.pushCooldown || 0;
     const maxCd = snap.self.pushCooldownMax || 4.0;
     const mask = $('push-cd-mask');
+    const pcMask = $('pc-push-cd-mask');
     if (cd > 0.02) {
       const deg = Math.min(360, Math.round((cd / maxCd) * 360));
-      mask.style.background = `conic-gradient(rgba(15, 23, 42, 0.82) ${deg}deg, transparent ${deg}deg)`;
+      const grad = `conic-gradient(rgba(15, 23, 42, 0.82) ${deg}deg, transparent ${deg}deg)`;
+      mask.style.background = grad;
       $('touch-push-cd').textContent = `${cd.toFixed(1)}s`;
+      if (pcMask) pcMask.style.background = grad;
+      if ($('pc-push-cd')) $('pc-push-cd').textContent = `${cd.toFixed(1)}s`;
     } else {
       mask.style.background = 'none';
       $('touch-push-cd').textContent = '就绪';
+      if (pcMask) pcMask.style.background = 'none';
+      if ($('pc-push-cd')) $('pc-push-cd').textContent = '就绪';
     }
 
     // 顶部居中事件横幅
@@ -993,6 +1091,11 @@
     }
   }
 
+  function triggerShake(mag = 5, dur = 0.16) {
+    appState.shakeMag = Math.max(appState.shakeMag, mag);
+    appState.shakeTime = Math.max(appState.shakeTime, dur);
+  }
+
   function consumeServerEvents(events) {
     if (!Array.isArray(events)) return;
     for (const e of events) {
@@ -1005,6 +1108,7 @@
           Math.hypot(e.x - me.x, e.y - me.y) < 60;
         if (!isDuplicateSelfPush) {
           if (e.sound) sfx.play(e.sound);
+          triggerShake(4, 0.12);
           appState.pushWaves.push({
             x: e.x,
             y: e.y,
@@ -1028,13 +1132,43 @@
           maxAge: 1.05
         });
       } else if (e.type === 'playerFall') {
-        spawnBurstParticles(e.x, e.y, '#ef4444', 14);
+        triggerShake(7, 0.2);
+        spawnBurstParticles(e.x, e.y, '#ef4444', 16);
       } else if (e.type === 'playerEscape') {
         spawnBurstParticles(e.x, e.y, '#4ade80', 16);
       } else if (e.type === 'scanComplete') {
+        triggerShake(5, 0.16);
         spawnBurstParticles(e.x, e.y, e.allSame ? '#34d399' : '#f87171', 22);
       } else if (e.type === 'crownSpawn' || e.type === 'crownPickup') {
         spawnBurstParticles(e.x, e.y, '#facc15', 16);
+      } else if (e.type === 'doorUnlock') {
+        triggerShake(6, 0.22);
+        appState.ringWaves.push({ x: 400, y: 60, maxR: 130, color: '#4ade80', lineWidth: 4, age: 0, maxAge: 0.48 });
+      } else if (e.type === 'freezeBlast') {
+        triggerShake(6, 0.18);
+        appState.ringWaves.push({ x: e.x, y: e.y, maxR: e.radius || 115, color: '#67e8f9', lineWidth: 5, age: 0, maxAge: 0.42 });
+        spawnBurstParticles(e.x, e.y, '#67e8f9', 20);
+      } else if (e.type === 'turboStart') {
+        appState.ringWaves.push({ x: e.x, y: e.y, maxR: 52, color: '#fde047', lineWidth: 3.5, age: 0, maxAge: 0.3 });
+        spawnBurstParticles(e.x, e.y, '#fde047', 12);
+      } else if (e.type === 'portalWarp') {
+        if (typeof e.fromX === 'number') {
+          appState.ringWaves.push({ x: e.fromX, y: e.fromY, maxR: 46, color: '#e879f9', lineWidth: 3.5, age: 0, maxAge: 0.34 });
+          spawnBurstParticles(e.fromX, e.fromY, '#e879f9', 10);
+        }
+        appState.ringWaves.push({ x: e.x, y: e.y, maxR: 52, color: '#22d3ee', lineWidth: 4, age: 0, maxAge: 0.38 });
+        spawnBurstParticles(e.x, e.y, '#22d3ee', 12);
+      } else if (e.type === 'jumpLaunch') {
+        appState.ringWaves.push({ x: e.x, y: e.y, maxR: 44, color: '#facc15', lineWidth: 3.5, age: 0, maxAge: 0.28 });
+        spawnBurstParticles(e.x, e.y, '#fbbf24', 10);
+      } else if (e.type === 'airdrop') {
+        triggerShake(6, 0.2);
+        if (Array.isArray(e.spots)) {
+          for (const sp of e.spots) {
+            appState.ringWaves.push({ x: sp.x, y: sp.y, maxR: 58, color: '#facc15', lineWidth: 4, age: 0, maxAge: 0.55 });
+            spawnBurstParticles(sp.x, sp.y, '#fde047', 14);
+          }
+        }
       }
     }
   }
@@ -1063,7 +1197,8 @@
       texAssets.bridgeWood ? '1' : '0',
       texAssets.pitAbyss ? '1' : '0'
     ].join('');
-    const key = `v3_${meta.index}_${meta.number}_${texSig}`;
+    const theme = meta.theme || (meta.index === 1 ? 'bridge' : meta.index === 4 ? 'royal' : 'ice');
+    const key = `v4_${meta.index}_${meta.number}_${theme}_${texSig}`;
     if (appState.staticMapCanvas && appState.staticMapKey === key) {
       return appState.staticMapCanvas;
     }
@@ -1072,10 +1207,12 @@
     off.height = LOGIC_H;
     const octx = off.getContext('2d');
     const grid = meta.grid;
-    const isBridgeLevel = meta.index === 1;
-    const isRoyalLevel = meta.index === 2;
+    const isBridgeLevel = theme === 'bridge';
+    const isPortalLevel = theme === 'portal';
+    const isLavaLevel = theme === 'lava';
+    const isRoyalLevel = theme === 'royal';
 
-    // 第一遍：铺设无缝 3D 卡通石砖地板 / 木桥板 / 星空深渊
+    // 第一遍：铺设无缝 3D 卡通石砖地板 / 木桥板 / 星空深渊 / 熔岩裂谷
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const ch = grid[r][c];
@@ -1083,20 +1220,35 @@
         const y = r * TILE;
 
         if (ch === 'P') {
-          // 星空紫黑深渊旋涡贴图
-          if (texAssets.pitAbyss) {
-            const sx = ((c * 64) % 192);
-            const sy = ((r * 64) % 192);
-            octx.drawImage(texAssets.pitAbyss, sx, sy, 64, 64, x, y, TILE, TILE);
+          if (isLavaLevel) {
+            // 第 4 关熔岩工坊：炽热翻涌熔岩裂谷
+            const lg = octx.createRadialGradient(x + 20, y + 20, 4, x + 20, y + 20, 26);
+            lg.addColorStop(0, '#fde047');
+            lg.addColorStop(0.38, '#f97316');
+            lg.addColorStop(0.82, '#b91c1c');
+            lg.addColorStop(1, '#450a0a');
+            octx.fillStyle = lg;
+            octx.fillRect(x, y, TILE, TILE);
+            octx.fillStyle = 'rgba(254, 240, 138, 0.35)';
+            octx.beginPath();
+            octx.arc(x + 12 + ((r * 7 + c * 5) % 14), y + 12 + ((r * 3 + c * 9) % 14), 4.5, 0, Math.PI * 2);
+            octx.fill();
           } else {
-            octx.fillStyle = '#070818';
+            // 星空紫黑深渊旋涡贴图
+            if (texAssets.pitAbyss) {
+              const sx = ((c * 64) % 192);
+              const sy = ((r * 64) % 192);
+              octx.drawImage(texAssets.pitAbyss, sx, sy, 64, 64, x, y, TILE, TILE);
+            } else {
+              octx.fillStyle = '#070818';
+              octx.fillRect(x, y, TILE, TILE);
+            }
+            octx.fillStyle = 'rgba(3, 5, 14, 0.35)';
             octx.fillRect(x, y, TILE, TILE);
           }
-          // 深渊内凹暗影边 + 临近地板处醒目暖金警戒边
-          octx.fillStyle = 'rgba(3, 5, 14, 0.35)';
-          octx.fillRect(x, y, TILE, TILE);
+          // 临近地板处醒目警戒边
           const isFloor = (nr, nc) => nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && grid[nr][nc] !== 'P' && grid[nr][nc] !== '#';
-          octx.fillStyle = 'rgba(250, 204, 21, 0.72)';
+          octx.fillStyle = isLavaLevel ? 'rgba(253, 186, 116, 0.88)' : 'rgba(250, 204, 21, 0.72)';
           if (isFloor(r - 1, c)) octx.fillRect(x, y, TILE, 3.5);
           if (isFloor(r + 1, c)) octx.fillRect(x, y + TILE - 3.5, TILE, 3.5);
           if (isFloor(r, c - 1)) octx.fillRect(x, y, 3.5, TILE);
@@ -1110,17 +1262,20 @@
           const sx = (c % 2) * 80;
           const sy = (r % 2) * 80;
           octx.drawImage(texAssets.bridgeWood, sx, sy, 80, 80, x, y, TILE, TILE);
-          // 给独木桥临深渊两侧加上精致深棕木边护杠线
           octx.fillStyle = 'rgba(42, 22, 8, 0.75)';
           if (c > 0 && grid[r][c - 1] === 'P') octx.fillRect(x, y, 3, TILE);
           if (c < COLS - 1 && grid[r][c + 1] === 'P') octx.fillRect(x + TILE - 3, y, 3, TILE);
         } else if (texAssets.floorStone) {
-          // 2x2 石砖贴图 (160x160) 精准映射到每 2x2 格 (80x80)
           const sx = (c % 2) * 80;
           const sy = (r % 2) * 80;
           octx.drawImage(texAssets.floorStone, sx, sy, 80, 80, x, y, TILE, TILE);
-          if (isRoyalLevel) {
-            // 第 3 关皇家斗兽场暖暗金红氛围调色
+          if (isPortalLevel) {
+            octx.fillStyle = (r + c) % 2 === 0 ? 'rgba(88, 28, 135, 0.24)' : 'rgba(14, 116, 144, 0.22)';
+            octx.fillRect(x, y, TILE, TILE);
+          } else if (isLavaLevel) {
+            octx.fillStyle = (r + c) % 2 === 0 ? 'rgba(67, 20, 7, 0.34)' : 'rgba(28, 15, 22, 0.38)';
+            octx.fillRect(x, y, TILE, TILE);
+          } else if (isRoyalLevel) {
             octx.fillStyle = (r + c) % 2 === 0 ? 'rgba(95, 28, 48, 0.24)' : 'rgba(65, 22, 42, 0.28)';
             octx.fillRect(x, y, TILE, TILE);
           }
@@ -1144,7 +1299,7 @@
       }
     }
 
-    // 第 3 关中央王冠刷新区铺设柔和皇家金色舞台聚光灯底晕
+    // 王冠关中央舞台金色聚光灯底晕
     if (isRoyalLevel) {
       const rg = octx.createRadialGradient(380, 260, 12, 380, 260, 160);
       rg.addColorStop(0, 'rgba(250, 204, 21, 0.24)');
@@ -1187,7 +1342,13 @@
         if (texAssets.wallBlock) {
           octx.drawImage(texAssets.wallBlock, x, y, TILE, TILE);
           if (isRoyalLevel) {
-            octx.fillStyle = 'rgba(180, 83, 9, 0.16)';
+            octx.fillStyle = 'rgba(180, 83, 9, 0.18)';
+            octx.fillRect(x, y, TILE, TILE);
+          } else if (isLavaLevel) {
+            octx.fillStyle = 'rgba(154, 52, 18, 0.24)';
+            octx.fillRect(x, y, TILE, TILE);
+          } else if (isPortalLevel) {
+            octx.fillStyle = 'rgba(109, 40, 217, 0.2)';
             octx.fillRect(x, y, TILE, TILE);
           }
         } else {
@@ -1256,11 +1417,25 @@
     const snap = appState.snapshot;
     const grid = meta.grid;
 
+    // 轻微镜头震动（推搡/冰冻/落坑/开门/空投打击感）
+    let shakeX = 0;
+    let shakeY = 0;
+    if (appState.shakeTime > 0) {
+      appState.shakeTime = Math.max(0, appState.shakeTime - dt);
+      const decay = appState.shakeTime > 0 ? Math.min(1, appState.shakeTime * 6) : 0;
+      shakeX = (Math.random() - 0.5) * 2 * appState.shakeMag * decay;
+      shakeY = (Math.random() - 0.5) * 2 * appState.shakeMag * decay;
+      if (appState.shakeTime <= 0) appState.shakeMag = 0;
+    }
+
+    ctx.save();
+    if (shakeX || shakeY) ctx.translate(shakeX, shakeY);
+
     // 1. 直接贴上离屏缓存的静态底图（地板、墙、深渊、出生区、扫描底色）
     const staticBg = ensureStaticMapCache(meta);
     ctx.drawImage(staticBg, 0, 0);
 
-    // 仅重绘动态变化机关格（定时尖刺 T、双人踏板 A/B、终点大门 G）
+    // 仅重绘动态变化机关格（定时尖刺 T、双人踏板 A/B、终点大门 G、传送门 O、弹射蹦床 J）
     const spikePhase = snap ? snap.spikePhase : 'SAFE';
     const doorUnlocked = snap ? snap.doorUnlocked : false;
     const plateAActive = snap ? snap.plateAActive : false;
@@ -1269,7 +1444,7 @@
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const ch = grid[r][c];
-        if (ch !== 'T' && ch !== 'A' && ch !== 'B' && ch !== 'G') continue;
+        if (ch !== 'T' && ch !== 'A' && ch !== 'B' && ch !== 'G' && ch !== 'O' && ch !== 'J') continue;
         const x = c * TILE;
         const y = r * TILE;
 
@@ -1395,6 +1570,70 @@
             ctx.stroke();
           }
           ctx.restore();
+        } else if (ch === 'O') {
+          // 双向时空传送门 O（双环霓虹旋涡）
+          const cx = x + TILE / 2;
+          const cy = y + TILE / 2;
+          ctx.save();
+          const pg = ctx.createRadialGradient(cx, cy, 3, cx, cy, 22);
+          pg.addColorStop(0, 'rgba(232, 121, 249, 0.92)');
+          pg.addColorStop(0.55, 'rgba(34, 211, 238, 0.5)');
+          pg.addColorStop(1, 'rgba(34, 211, 238, 0)');
+          ctx.fillStyle = pg;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.translate(cx, cy);
+          ctx.rotate(timeSec * 3.2);
+          ctx.strokeStyle = '#22d3ee';
+          ctx.lineWidth = 2.6;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.arc(0, 0, 15, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.rotate(-timeSec * 6.4);
+          ctx.strokeStyle = '#f0abfc';
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.beginPath();
+          ctx.arc(0, 0, 4.2 + Math.sin(timeSec * 8) * 1, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.restore();
+        } else if (ch === 'J') {
+          // 弹射蹦床 J（脉冲弹簧跳板）
+          const cx = x + TILE / 2;
+          const cy = y + TILE / 2;
+          const pulse = 0.5 + 0.5 * Math.sin(timeSec * 7 + c);
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect ? ctx.roundRect(x + 4, y + 4, TILE - 8, TILE - 8, 9) : ctx.rect(x + 4, y + 4, TILE - 8, TILE - 8);
+          ctx.fillStyle = `rgba(245, 158, 11, ${0.26 + pulse * 0.2})`;
+          ctx.fill();
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+
+          // 内弹簧高亮圈与弹跳双箭标
+          ctx.beginPath();
+          ctx.arc(cx, cy, 10 + pulse * 1.5, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          ctx.fillStyle = '#fef9c3';
+          ctx.font = '900 13px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('⚡', cx, cy + 0.5);
+          ctx.restore();
         }
       }
     }
@@ -1481,12 +1720,53 @@
       ctx.restore();
     }
 
-    if (!snap) return;
+    if (!snap) {
+      ctx.restore();
+      return;
+    }
 
     // 3. 绘制地面高质感拾取物
-    // 3.1 3D 翻滚旋转普通金币 C
+    // 3.1 普通金币 C (+10) 与 中场空投黄金宝箱 (+25)
     for (const coin of snap.coins) {
       if (coin.collected) continue;
+      if (coin.isChest) {
+        // 黄金宝箱 (+25分)：耀眼金红宝匣 + 脉冲光环
+        const bob = Math.sin(timeSec * 5 + coin.x * 0.05) * 2.5;
+        ctx.save();
+        ctx.translate(coin.x, coin.y + bob);
+        const cg = ctx.createRadialGradient(0, 0, 3, 0, 0, 22);
+        cg.addColorStop(0, 'rgba(254, 240, 138, 0.9)');
+        cg.addColorStop(0.55, 'rgba(245, 158, 11, 0.42)');
+        cg.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(-12, -9, 24, 18, 4) : ctx.rect(-12, -9, 24, 18);
+        ctx.fillStyle = '#d97706';
+        ctx.fill();
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = '#fef08a';
+        ctx.stroke();
+
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(-12, -2, 24, 4);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-3, -4, 6, 7);
+
+        ctx.font = '900 9.5px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#0f1326';
+        ctx.lineWidth = 2.6;
+        ctx.strokeText('+25', 0, -13);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText('+25', 0, -13);
+        ctx.restore();
+        continue;
+      }
+
       const bob = Math.sin(timeSec * 4.2 + coin.x * 0.1) * 2.2;
       const spinScale = 0.45 + 0.55 * Math.abs(Math.cos(timeSec * 3.6 + coin.x * 0.04));
       ctx.save();
@@ -1582,42 +1862,49 @@
       ctx.restore();
     }
 
-    // 3.3 精致手绘搅局道具：烟雾弹罐 M / 幻彩假面牌 D
+    // 3.3 精致手绘 4 大搅局道具：烟雾弹 M / 伪装卡 D / 冰冻雷 F / 疾风靴 R
     for (const it of snap.items) {
       if (it.collected) continue;
       const bob = Math.cos(timeSec * 4 + it.x) * 2.2;
       ctx.save();
       ctx.translate(it.x, it.y + bob);
 
-      const glowColor = it.type === 'SMOKE' ? 'rgba(56, 189, 248, 0.35)' : 'rgba(192, 132, 252, 0.4)';
-      const ig = ctx.createRadialGradient(0, 0, 3, 0, 0, 17);
+      let glowColor = 'rgba(56, 189, 248, 0.38)';
+      let c1 = '#38bdf8', c2 = '#0369a1', iconTxt = '💨';
+      if (it.type === 'DISGUISE') {
+        glowColor = 'rgba(192, 132, 252, 0.42)';
+        c1 = '#c084fc'; c2 = '#7e22ce'; iconTxt = '🎭';
+      } else if (it.type === 'FREEZE') {
+        glowColor = 'rgba(103, 232, 249, 0.48)';
+        c1 = '#67e8f9'; c2 = '#0e7490'; iconTxt = '❄️';
+      } else if (it.type === 'TURBO') {
+        glowColor = 'rgba(250, 204, 21, 0.48)';
+        c1 = '#fde047'; c2 = '#d97706'; iconTxt = '⚡';
+      }
+
+      const ig = ctx.createRadialGradient(0, 0, 3, 0, 0, 18);
       ig.addColorStop(0, glowColor);
       ig.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = ig;
       ctx.beginPath();
-      ctx.arc(0, 0, 17, 0, Math.PI * 2);
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.beginPath();
       ctx.roundRect ? ctx.roundRect(-11, -11, 22, 22, 7) : ctx.rect(-11, -11, 22, 22);
       const bg = ctx.createLinearGradient(-11, -11, 11, 11);
-      if (it.type === 'SMOKE') {
-        bg.addColorStop(0, '#38bdf8');
-        bg.addColorStop(1, '#0369a1');
-      } else {
-        bg.addColorStop(0, '#c084fc');
-        bg.addColorStop(1, '#7e22ce');
-      }
+      bg.addColorStop(0, c1);
+      bg.addColorStop(1, c2);
       ctx.fillStyle = bg;
       ctx.fill();
-      ctx.lineWidth = 1.8;
-      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#ffffff';
       ctx.stroke();
 
       ctx.font = '13px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(it.type === 'SMOKE' ? '💨' : '🎭', 0, 1);
+      ctx.fillText(iconTxt, 0, 1);
       ctx.restore();
     }
 
@@ -1704,6 +1991,26 @@
       ctx.restore();
     }
 
+    // 5.5 绘制冰冻雷/传送门/蹦床/空投环形冲击波
+    for (let i = appState.ringWaves.length - 1; i >= 0; i--) {
+      const rw = appState.ringWaves[i];
+      rw.age += dt;
+      if (rw.age >= rw.maxAge) {
+        appState.ringWaves.splice(i, 1);
+        continue;
+      }
+      const k = rw.age / rw.maxAge;
+      const curR = 10 + (rw.maxR - 10) * (1 - Math.pow(1 - k, 2));
+      ctx.save();
+      ctx.globalAlpha = 1 - k;
+      ctx.strokeStyle = rw.color;
+      ctx.lineWidth = (rw.lineWidth || 4) * (1 - k * 0.5);
+      ctx.beginPath();
+      ctx.arc(rw.x, rw.y, curR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 6. 客户端 0 延迟移动预测（本人）+ 平滑插值（他人）并绘制角色
     const remoteLerpK = 1 - Math.exp(-18 * dt);
     const kbLerpK = 1 - Math.exp(-26 * dt);
@@ -1715,13 +2022,15 @@
       if (!rp) {
         rp = { rx: p.x, ry: p.y, rAngle: p.facingAngle };
         appState.renderPlayers.set(p.id, rp);
-      } else if (p.isSelf && !p.escaped && !p.respawning && !p.knockback) {
+      } else if (p.isSelf && !p.escaped && !p.respawning && !p.knockback && !p.frozen && !p.jumping) {
         // 本人角色：本地立即预测位移与滑墙，消除跨国延迟带来的粘滞感
         const ix = appState.curInputX;
         const iy = appState.curInputY;
         const inputMag = Math.hypot(ix, iy);
         if (inputMag > 0.01) {
-          const speed = p.hasCrown ? BASE_SPEED * CROWN_SPEED_MULT : BASE_SPEED;
+          let speed = BASE_SPEED;
+          if (p.hasCrown) speed *= CROWN_SPEED_MULT;
+          if (p.turbo) speed *= TURBO_SPEED_MULT;
           rp.rx += ix * speed * dt;
           rp.ry += iy * speed * dt;
           rp.rAngle = Math.atan2(iy, ix);
@@ -1732,7 +2041,8 @@
 
         // 按实时 RTT 动态计算合理预测超前量，避免 200~350ms 跨海延迟下出现回拉感
         const rttSec = Math.min(0.45, Math.max(0.06, (appState.pingMs || 180) / 1000));
-        const allowedLead = Math.max(22, rttSec * BASE_SPEED + 14);
+        const curMaxSpeed = p.turbo ? BASE_SPEED * TURBO_SPEED_MULT : BASE_SPEED;
+        const allowedLead = Math.max(22, rttSec * curMaxSpeed + 14);
         const snapThreshold = Math.max(115, allowedLead + 60);
 
         const err = Math.hypot(p.x - rp.rx, p.y - rp.ry);
@@ -1749,7 +2059,7 @@
           rp.ry += (p.y - rp.ry) * softK;
         }
       } else {
-        // 其他玩家或本人被击退时：结合速度外推(Dead Reckoning，最多外推160ms)消除跨国丢包顿卡
+        // 其他玩家或本人被击退/腾空/传送/冰冻时：高速对齐服务端权威坐标
         const sinceSnap = Math.min(0.16, Math.max(0, (performance.now() - appState.lastSnapRecvAt) / 1000));
         const predTarget = {
           rx: p.x + (p.vx || 0) * sinceSnap,
@@ -1759,7 +2069,7 @@
           resolveLocalWallCollisions(predTarget, grid);
         }
         const jump = Math.hypot(predTarget.rx - rp.rx, predTarget.ry - rp.ry);
-        const k = p.knockback ? kbLerpK : remoteLerpK;
+        const k = (p.knockback || p.jumping) ? kbLerpK : remoteLerpK;
         if (jump > 110) {
           rp.rx = predTarget.rx;
           rp.ry = predTarget.ry;
@@ -1801,7 +2111,13 @@
     }
 
     // 7. 粒子、环境飘浮星尘与飘字特效渲染
-    const moteColor = meta.index === 0 ? 'rgba(125, 211, 252, ' : meta.index === 1 ? 'rgba(216, 180, 254, ' : 'rgba(253, 224, 71, ';
+    const theme = meta.theme || 'ice';
+    const moteColor =
+      theme === 'lava' ? 'rgba(251, 146, 60, ' :
+      theme === 'portal' ? 'rgba(34, 211, 238, ' :
+      theme === 'bridge' ? 'rgba(216, 180, 254, ' :
+      theme === 'royal' ? 'rgba(253, 224, 71, ' :
+      'rgba(125, 211, 252, ';
     for (const m of ambientMotes) {
       m.x = (m.x + m.vx * dt + LOGIC_W) % LOGIC_W;
       m.y = (m.y + m.vy * dt + LOGIC_H) % LOGIC_H;
@@ -1850,6 +2166,8 @@
       ctx.fillText(ft.text, ft.x, ft.y - k * 26);
       ctx.restore();
     }
+
+    ctx.restore();
   }
 
   function drawSinglePlayer(p, rp, selfData, timeSec = 0) {
@@ -1860,8 +2178,19 @@
       : Math.hypot(p.vx || 0, p.vy || 0);
     const isMoving = speedMag > 25 && !p.inSmoke;
 
-    // 走路时偶尔在脚下生成可爱的小白烟尘颗粒
-    if (isMoving && Math.random() < 0.14) {
+    // 走路或疾风靴加速时在脚下生成烟尘/金蓝残影颗粒
+    if (p.turbo && !p.inSmoke && Math.random() < 0.45) {
+      appState.particles.push({
+        x: x + (Math.random() - 0.5) * 10,
+        y: y + (Math.random() - 0.5) * 10,
+        vx: -Math.cos(rp.rAngle) * 45,
+        vy: -Math.sin(rp.rAngle) * 45,
+        color: Math.random() < 0.5 ? '#fde047' : '#22d3ee',
+        size: 3.2 + Math.random() * 2,
+        age: 0,
+        maxAge: 0.26
+      });
+    } else if (isMoving && Math.random() < 0.14) {
       appState.particles.push({
         x: x + (Math.random() - 0.5) * 6,
         y: y + PLAYER_R - 2,
@@ -1876,6 +2205,15 @@
 
     ctx.save();
 
+    // 疾风靴生效金色气场光环
+    if (p.turbo && !p.inSmoke) {
+      ctx.beginPath();
+      ctx.arc(x, y, PLAYER_R + 7 + Math.sin(timeSec * 16) * 2, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+    }
+
     // 本人脚下定位光圈（在浓雾中也只有自己知道自己在哪）
     if (p.isSelf) {
       ctx.beginPath();
@@ -1888,14 +2226,16 @@
       ctx.setLineDash([]);
     }
 
-    // 底部柔和落地投影
+    // 底部柔和落地投影（腾空跳跃时影子缩小拉远，突出高度感）
+    const airScale = p.jumping ? 1.24 : 1.0;
+    const airLift = p.jumping ? -10 : 0;
     ctx.beginPath();
-    ctx.ellipse(x, y + PLAYER_R + 2, PLAYER_R * 0.94, 5.4, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(2, 5, 16, 0.54)';
+    ctx.ellipse(x, y + PLAYER_R + (p.jumping ? 7 : 2), PLAYER_R * (p.jumping ? 0.68 : 0.94), p.jumping ? 3.5 : 5.4, 0, 0, Math.PI * 2);
+    ctx.fillStyle = p.jumping ? 'rgba(2, 5, 16, 0.34)' : 'rgba(2, 5, 16, 0.54)';
     ctx.fill();
 
     // 3D 小豆人左右交替迈动的可爱小短脚
-    const stride = isMoving ? Math.sin(timeSec * 18) * 3.5 : 0;
+    const stride = isMoving && !p.frozen ? Math.sin(timeSec * 18) * 3.5 : 0;
     const fxFoot = Math.cos(rp.rAngle);
     const fyFoot = Math.sin(rp.rAngle);
     const pxFoot = -fyFoot;
@@ -1903,7 +2243,7 @@
     for (const side of [-1, 1]) {
       const stepOff = side * stride;
       const footX = x + pxFoot * side * 5.2 + fxFoot * stepOff;
-      const footY = y + PLAYER_R - 1.5 + pyFoot * side * 2.4 + fyFoot * stepOff * 0.5;
+      const footY = y + airLift + PLAYER_R - 1.5 + pyFoot * side * 2.4 + fyFoot * stepOff * 0.5;
       ctx.beginPath();
       ctx.arc(footX, footY, 3.6, 0, Math.PI * 2);
       ctx.fillStyle = p.inSmoke ? '#334155' : p.avatarColor;
@@ -1913,11 +2253,11 @@
       ctx.stroke();
     }
 
-    // Q 弹果冻挤压弹性动画（移动时轻快起伏）
-    const bounce = isMoving ? Math.sin(timeSec * 16 + x * 0.08) : Math.sin(timeSec * 3.2 + y * 0.05) * 0.25;
-    const scaleX = 1 - bounce * 0.06;
-    const scaleY = 1 + bounce * 0.06;
-    const hopY = isMoving ? -Math.abs(bounce) * 2.4 : 0;
+    // Q 弹果冻挤压弹性动画（移动时轻快起伏，腾空放大）
+    const bounce = isMoving && !p.frozen ? Math.sin(timeSec * 16 + x * 0.08) : Math.sin(timeSec * 3.2 + y * 0.05) * 0.25;
+    const scaleX = (1 - bounce * 0.06) * airScale;
+    const scaleY = (1 + bounce * 0.06) * airScale;
+    const hopY = (isMoving && !p.frozen ? -Math.abs(bounce) * 2.4 : 0) + airLift;
 
     ctx.save();
     ctx.translate(x, y + hopY);
@@ -2074,6 +2414,33 @@
       }
     }
     ctx.restore();
+
+    // 被冰冻雷冻住时：半透明六角寒冰结晶壳罩住全身
+    if (p.frozen) {
+      ctx.save();
+      ctx.translate(x, y + hopY);
+      ctx.beginPath();
+      ctx.moveTo(-14, -12);
+      ctx.lineTo(0, -19);
+      ctx.lineTo(15, -10);
+      ctx.lineTo(14, 13);
+      ctx.lineTo(-14, 13);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(103, 232, 249, 0.45)';
+      ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = '#cffafe';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-7, -10);
+      ctx.lineTo(3, -3);
+      ctx.moveTo(-5, 3);
+      ctx.lineTo(7, -5);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // 雾外头顶王冠、伪装角标、昵称与快捷表情气泡
     if (!p.inSmoke) {
@@ -2356,6 +2723,17 @@
   $('btn-touch-item').addEventListener('pointerdown', triggerItemBtn);
   $('btn-touch-item').addEventListener('click', triggerItemBtn);
 
+  // 桌面端右下角街机技能盘点击也可直接触发推搡与使用道具
+  if ($('pc-btn-push')) {
+    $('pc-btn-push').addEventListener('click', () => sendPushWithLocalFeedback());
+  }
+  if ($('pc-btn-item')) {
+    $('pc-btn-item').addEventListener('click', () => {
+      sfx.ensure();
+      socket.emit('playerAction', { type: 'useItem' });
+    });
+  }
+
   // 表情按钮
   document.querySelectorAll('.emote-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -2541,6 +2919,17 @@
   $('chk-solo-bots').addEventListener('change', (e) => {
     socket.emit('toggleSoloBots', { enabled: e.target.checked });
   });
+
+  if ($('btn-rounds-5')) {
+    $('btn-rounds-5').addEventListener('click', () => {
+      socket.emit('updateMatchRounds', { rounds: 5 });
+    });
+  }
+  if ($('btn-rounds-3')) {
+    $('btn-rounds-3').addEventListener('click', () => {
+      socket.emit('updateMatchRounds', { rounds: 3 });
+    });
+  }
 
   $('btn-auto-balance').addEventListener('click', () => {
     socket.emit('updateTeamConfig', { autoBalance: true });

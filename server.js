@@ -21,6 +21,7 @@ const {
   ITEM_TYPES,
   SIDE_QUESTS,
   RAW_LEVELS,
+  getLevelSequence,
   parseLevel
 } = require('./levels');
 
@@ -53,17 +54,26 @@ const PUSH_RADIUS = 65;                 // 推搡扇形半径 65px
 const PUSH_HALF_ANGLE = (55 * Math.PI) / 180; // 110° 扇形半角 55°
 const KNOCKBACK_DURATION = 0.25;        // 击退持续 0.25s
 const KNOCKBACK_SPEED = 400;            // 400 px/s * 0.25s = 100px (2.5格)
-const CROWN_SPAWN_DELAY = 5.0;          // 第3关开局 5s 刷王冠
+const CROWN_SPAWN_DELAY = 10.0;         // 王冠关开局 10s 刷王冠
 const CROWN_DROP_COOLDOWN = 1.2;        // 王冠被撞落后 1.2s 拾取冷却
 const SMOKE_RADIUS = 130;               // 烟雾半径 130px
 const SMOKE_DURATION = 4.5;             // 烟雾持续 4.5s
-const DOOR_HOLD_REQUIRED = 1.0;         // A/B 踏板维持 1.0s 解锁大门
+const FREEZE_RADIUS = 115;              // 冰冻雷爆炸半径 115px
+const FREEZE_DURATION = 2.2;            // 冰冻持续 2.2s
+const TURBO_DURATION = 4.5;             // 疾风靴持续 4.5s
+const TURBO_SPEED_MULT = 1.45;          // 疾风靴加速 +45%
+const PORTAL_COOLDOWN = 2.5;            // 传送门冷却 2.5s
+const JUMP_DURATION = 0.24;             // 弹射蹦床腾空 0.24s（可飞跃深渊/尖刺）
+const JUMP_SPEED = 520;                 // 弹射速度 520 px/s (~125px 约 3 格)
+const JUMP_COOLDOWN = 1.0;              // 蹦床冷却 1.0s
+const AIRDROP_TIME = 25.0;              // 每关第 25s 触发中场黄金宝箱空投
+const DOOR_HOLD_REQUIRED = 2.0;         // A/B 踏板维持 2.0s 解锁大门（松手缓慢回退）
 const SCAN_HOLD_REQUIRED = 2.0;         // 扫描圈维持 2.0s 触发
 const SCAN_COOLDOWN_TIME = 8.0;         // 扫描圈冷却 8.0s
 const RESPAWN_DELAY = 2.0;              // 掉坑/踩刺重生耗时 2.0s
 const INVULN_DURATION = 1.5;            // 重生后无敌闪烁 1.5s
 const ROUND_INTRO_TIME = 5.0;           // 开局私密提示 5s
-const ROUND_PLAY_TIME = 75.0;           // 每关限时 75s
+const ROUND_PLAY_TIME = 90.0;           // 每关限时 90s（更充裕的三幕节奏）
 const ROUND_RESULT_TIME = 6.0;          // 小局结算展示 6s
 const DEDUCTION_VOTE_TIME = 30.0;       // 终局认亲投票 30s
 const RECONNECT_GRACE_MS = 30000;       // 断线保留位置 30s
@@ -218,6 +228,13 @@ function createPlayer({ id, name, sessionToken, socketId, avatarColor, isAI = fa
     knockbackTimer: 0,
     knockbackVx: 0,
     knockbackVy: 0,
+    freezeTimer: 0,
+    turboTimer: 0,
+    portalCooldown: 0,
+    jumpAirTimer: 0,
+    jumpCooldown: 0,
+    jumpVx: 0,
+    jumpVy: 0,
     respawnTimer: 0,
     invulnTimer: 0,
     escaped: false,
@@ -226,7 +243,7 @@ function createPlayer({ id, name, sessionToken, socketId, avatarColor, isAI = fa
     lastSafePos: { x: 400, y: 480 },
 
     // 道具、王冠与表情
-    heldItem: null,         // 'SMOKE' | 'DISGUISE' | null
+    heldItem: null,         // 'SMOKE' | 'DISGUISE' | 'FREEZE' | 'TURBO' | null
     disguiseActive: false,  // 伪装卡激活态（仅自己可见）
     hasCrown: false,
     emote: null,            // '1' | '2' | '3' | '4' | null
@@ -238,7 +255,9 @@ function createPlayer({ id, name, sessionToken, socketId, avatarColor, isAI = fa
       pushes: 0,
       coins: 0,
       scansJoined: 0,
-      deaths: 0
+      deaths: 0,
+      itemsUsed: 0,
+      heldPlateUnlock: false
     },
 
     // 全局统计（用于终局趣味称号）
@@ -283,6 +302,8 @@ function createRoom(hostName, existingToken, soloDebug = false) {
     state: 'LOBBY', // LOBBY | ROUND_INTRO | PLAYING | ROUND_RESULT | DEDUCTION_VOTE | FINAL_RESULT
     hostId: null,
     soloDebugMode: false, // 默认关闭 AI 调试模式（真人和朋友玩时无 AI）
+    matchRounds: 5,       // 默认 5 关完整派对模式，房主可切换为 3 关快速模式
+    levelSeq: getLevelSequence(5),
     autoTeamBalance: true,
     teamConfig: [2, 1],
     activeTeamCount: 2,
@@ -297,6 +318,7 @@ function createRoom(hostName, existingToken, soloDebug = false) {
     level: null,
     stateTimer: 0,
     levelElapsed: 0,
+    airdropSpawned: false,
 
     // 关卡内动态机制状态
     doorUnlocked: false,
@@ -460,6 +482,7 @@ function startNewMatch(room) {
     };
   });
 
+  room.levelSeq = getLevelSequence(room.matchRounds);
   room.finalSummary = null;
   room.lastRoundSummary = null;
   beginRoundIntro(room, 0);
@@ -497,12 +520,15 @@ function assignSideQuests(room) {
 /**
  * 进入第 levelIndex 关的 5 秒私密开局提示 (ROUND_INTRO)
  */
-function beginRoundIntro(room, levelIndex) {
-  room.levelIndex = levelIndex;
-  room.level = parseLevel(levelIndex, room.activeTeamCount, room.players.length);
+function beginRoundIntro(room, seqIndex) {
+  room.levelIndex = seqIndex;
+  const rawIndex = room.levelSeq[seqIndex] !== undefined ? room.levelSeq[seqIndex] : seqIndex;
+  const totalRounds = room.levelSeq.length;
+  room.level = parseLevel(rawIndex, room.activeTeamCount, room.players.length, seqIndex + 1, totalRounds);
   room.state = 'ROUND_INTRO';
   room.stateTimer = ROUND_INTRO_TIME;
   room.levelElapsed = 0;
+  room.airdropSpawned = false;
 
   room.doorUnlocked = false;
   room.doorProgress = 0;
@@ -544,6 +570,13 @@ function beginRoundIntro(room, levelIndex) {
     p.facingAngle = -Math.PI / 2;
     p.pushCooldown = 0;
     p.knockbackTimer = 0;
+    p.freezeTimer = 0;
+    p.turboTimer = 0;
+    p.portalCooldown = 0;
+    p.jumpAirTimer = 0;
+    p.jumpCooldown = 0;
+    p.jumpVx = 0;
+    p.jumpVy = 0;
     p.respawnTimer = 0;
     p.invulnTimer = 0;
     p.escaped = false;
@@ -555,7 +588,7 @@ function beginRoundIntro(room, levelIndex) {
     p.hasCrown = false;
     p.emote = null;
     p.emoteTimer = 0;
-    p.roundStats = { pushes: 0, coins: 0, scansJoined: 0, deaths: 0 };
+    p.roundStats = { pushes: 0, coins: 0, scansJoined: 0, deaths: 0, itemsUsed: 0, heldPlateUnlock: false };
     if (p.ai) {
       p.ai.rethinkTimer = 0;
       p.ai.path = [];
@@ -569,7 +602,12 @@ function beginPlaying(room) {
   room.state = 'PLAYING';
   room.stateTimer = ROUND_PLAY_TIME;
   room.levelElapsed = 0;
-  addRoomBanner(room, `第 ${room.level.number} 关《${room.level.name}》开始！踩住 A+B 踏板解锁大门！`, 'info', 4000);
+  addRoomBanner(
+    room,
+    `第 ${room.level.number}/${room.level.totalRounds} 关《${room.level.name}》开始！踩住 A+B 维持 2 秒解锁大门！`,
+    'info',
+    4200
+  );
   emitPerPlayerState(room, 'phaseChange');
 }
 
@@ -604,6 +642,12 @@ function updateLiveSideQuest(room, player) {
     if (player.escaped && player.roundStats.deaths === 0) {
       q.completed = true;
     }
+  } else if (q.id === 'USE_ITEM') {
+    q.progress = Math.min(q.target, player.roundStats.itemsUsed);
+    if (q.progress >= q.target) q.completed = true;
+  } else if (q.id === 'HOLD_PLATE') {
+    q.progress = player.roundStats.heldPlateUnlock ? 1 : 0;
+    if (player.roundStats.heldPlateUnlock) q.completed = true;
   }
 
   if (q.completed && !q.rewarded) {
@@ -683,6 +727,7 @@ function finishRound(room) {
 
   room.lastRoundSummary = {
     levelNumber: room.level.number,
+    totalRounds: room.level.totalRounds,
     levelName: room.level.name,
     escapedCount,
     requiredEscapes,
@@ -981,7 +1026,7 @@ function resolveWallCollisions(player, level) {
  */
 function triggerPlayerPush(room, pusher) {
   if (room.state !== 'PLAYING') return;
-  if (pusher.escaped || pusher.respawnTimer > 0) return;
+  if (pusher.escaped || pusher.respawnTimer > 0 || pusher.freezeTimer > 0) return;
   if (pusher.pushCooldown > 0) return;
 
   pusher.pushCooldown = PUSH_COOLDOWN;
@@ -1015,6 +1060,19 @@ function triggerPlayerPush(room, pusher) {
     // 极近距离贴身 (<18px) 放宽少许角度防穿模推空，正常按 110° (半角 55°) 判定
     const allowedHalf = dist < 18 ? (75 * Math.PI) / 180 : PUSH_HALF_ANGLE;
     if (angleDiff > allowedHalf) continue;
+
+    // 疾风靴生效期间免疫推搡击退
+    if (victim.turboTimer > 0) {
+      pushEvent(room, {
+        type: 'floatText',
+        x: victim.x,
+        y: victim.y - 22,
+        text: '疾风免疫!',
+        color: '#22d3ee',
+        targetPlayerId: victim.id
+      });
+      continue;
+    }
 
     // 混合面朝方向与连线方向计算击退单位向量
     let dirX = fx;
@@ -1058,15 +1116,17 @@ function triggerPlayerPush(room, pusher) {
 }
 
 /**
- * 使用玩家当前持有的搅局道具（烟雾弹 M / 伪装卡 D）
+ * 使用玩家当前持有的搅局道具（烟雾弹 M / 伪装卡 D / 冰冻雷 F / 疾风靴 R）
  */
 function triggerPlayerUseItem(room, player) {
   if (room.state !== 'PLAYING') return;
-  if (player.escaped || player.respawnTimer > 0) return;
+  if (player.escaped || player.respawnTimer > 0 || player.freezeTimer > 0) return;
   if (!player.heldItem) return;
 
   const itemType = player.heldItem;
   player.heldItem = null;
+  player.roundStats.itemsUsed++;
+  updateLiveSideQuest(room, player);
 
   if (itemType === 'SMOKE') {
     room.smokes.push({
@@ -1093,6 +1153,67 @@ function triggerPlayerUseItem(room, player) {
       color: '#c084fc',
       targetPlayerId: player.id,
       sound: 'disguise'
+    });
+  } else if (itemType === 'FREEZE') {
+    let hitCount = 0;
+    for (const victim of room.players) {
+      if (victim.id === player.id || victim.escaped || victim.respawnTimer > 0) continue;
+      if (Math.hypot(victim.x - player.x, victim.y - player.y) <= FREEZE_RADIUS) {
+        victim.freezeTimer = FREEZE_DURATION;
+        victim.knockbackTimer = 0;
+        victim.jumpAirTimer = 0;
+        hitCount++;
+        if (victim.hasCrown) {
+          victim.hasCrown = false;
+          room.crown.holderId = null;
+          room.crown.x = victim.x;
+          room.crown.y = victim.y;
+          room.crown.pickupCooldown = CROWN_DROP_COOLDOWN;
+          addRoomBanner(room, '❄️ 持冠者被冰冻雷冻成冰雕，王冠掉落在地！', 'warn', 3500);
+          pushEvent(room, { type: 'crownDrop', x: victim.x, y: victim.y, sound: 'crownDrop' });
+        }
+        pushEvent(room, {
+          type: 'floatText',
+          x: victim.x,
+          y: victim.y - 22,
+          text: '被冰冻!',
+          color: '#67e8f9',
+          targetPlayerId: victim.id
+        });
+      }
+    }
+    pushEvent(room, {
+      type: 'freezeBlast',
+      x: player.x,
+      y: player.y,
+      radius: FREEZE_RADIUS,
+      sound: 'freeze'
+    });
+    if (hitCount > 0) {
+      pushEvent(room, {
+        type: 'floatText',
+        x: player.x,
+        y: player.y - 26,
+        text: `冰封 ${hitCount} 人!`,
+        color: '#67e8f9',
+        targetPlayerId: player.id
+      });
+    }
+  } else if (itemType === 'TURBO') {
+    player.turboTimer = TURBO_DURATION;
+    pushEvent(room, {
+      type: 'turboStart',
+      x: player.x,
+      y: player.y,
+      sound: 'turbo'
+    });
+    pushEvent(room, {
+      type: 'floatText',
+      x: player.x,
+      y: player.y - 24,
+      text: '疾风加速 4.5s!',
+      color: '#fde047',
+      targetPlayerId: player.id
     });
   }
 }
@@ -1188,6 +1309,18 @@ function updateAIBot(room, bot, botIndex) {
     triggerPlayerUseItem(room, bot);
   } else if (bot.heldItem === 'SMOKE' && Math.random() < 0.015) {
     triggerPlayerUseItem(room, bot);
+  } else if (bot.heldItem === 'FREEZE') {
+    const nearbyEnemy = room.players.some(p =>
+      p.id !== bot.id && !p.escaped && p.respawnTimer <= 0 &&
+      Math.hypot(p.x - bot.x, p.y - bot.y) <= FREEZE_RADIUS - 15
+    );
+    if (nearbyEnemy && Math.random() < 0.15) {
+      triggerPlayerUseItem(room, bot);
+    }
+  } else if (bot.heldItem === 'TURBO') {
+    if (room.doorUnlocked || bot.hasCrown || room.airdropSpawned) {
+      triggerPlayerUseItem(room, bot);
+    }
   }
 
   // 偶发趣味表情气泡
@@ -1235,23 +1368,25 @@ function updateAIBot(room, bot, botIndex) {
       chosen = true;
     }
 
-    // 优先级 2：大门尚未解锁时，积极配合踩 A / B 双人踏板开门
+    // 优先级 2：大门尚未解锁时，真人先踩踏板立即配合；否则开局 20 秒后再主动去踩 A/B，避免 AI 过早速通
     if (!chosen && !room.doorUnlocked && level.plateA.length > 0 && level.plateB.length > 0) {
       const pA = level.plateA[0];
       const pB = level.plateB[0];
+      const humanOnA = room.players.some(p => !p.isAI && !p.escaped && Math.hypot(p.x - pA.x, p.y - pA.y) < 34);
+      const humanOnB = room.players.some(p => !p.isAI && !p.escaped && Math.hypot(p.x - pB.x, p.y - pB.y) < 34);
       const someoneelseOnA = room.players.some(p => p.id !== bot.id && !p.escaped && Math.hypot(p.x - pA.x, p.y - pA.y) < 34);
       const someoneelseOnB = room.players.some(p => p.id !== bot.id && !p.escaped && Math.hypot(p.x - pB.x, p.y - pB.y) < 34);
 
-      if (someoneelseOnA && !someoneelseOnB) {
+      if ((humanOnA || (someoneelseOnA && room.levelElapsed > 18.0)) && !someoneelseOnB) {
         goalX = pB.x;
         goalY = pB.y;
         chosen = true;
-      } else if (someoneelseOnB && !someoneelseOnA) {
+      } else if ((humanOnB || (someoneelseOnB && room.levelElapsed > 18.0)) && !someoneelseOnA) {
         goalX = pA.x;
         goalY = pA.y;
         chosen = true;
-      } else if (room.levelElapsed > 6.0) {
-        // 开局 6 秒后两个 AI 分别认领 A 和 B 踏板，玩家无论踩哪边或观望都能顺利解锁大门
+      } else if (room.levelElapsed > 22.0) {
+        // 中盘 22 秒后两个 AI 分别认领 A 和 B 踏板，既保留前 22 秒博弈空间，又保证能稳步推进
         const targetPlate = botIndex % 2 === 0 ? pA : pB;
         goalX = targetPlate.x;
         goalY = targetPlate.y;
@@ -1259,24 +1394,43 @@ function updateAIBot(room, bot, botIndex) {
       }
     }
 
-    // 优先级 3：第 3 关王冠在地上时去抢王冠
+    // 优先级 3：王冠在地上时去抢王冠
     if (!chosen && room.crown.spawned && !room.crown.holderId && room.crown.pickupCooldown <= 0) {
       goalX = room.crown.x;
       goalY = room.crown.y;
       chosen = true;
     }
 
-    // 优先级 4：拾取己方水晶或附近的普通金币/道具
+    // 优先级 3.5：中场黄金宝箱(+25分)优先抢夺
+    if (!chosen && (!room.doorUnlocked || room.stateTimer > 22)) {
+      const chest = level.coins.find(c => !c.collected && c.isChest);
+      if (chest) {
+        goalX = chest.x;
+        goalY = chest.y;
+        chosen = true;
+      }
+    }
+
+    // 优先级 4：拾取己方水晶、附近道具或普通金币
     if (!chosen) {
       const myCrystal = level.crystals.find(c => !c.collected && c.teamId === bot.teamId);
-      if (myCrystal && (!room.doorUnlocked || room.stateTimer > 20)) {
+      if (myCrystal && (!room.doorUnlocked || room.stateTimer > 22)) {
         goalX = myCrystal.x;
         goalY = myCrystal.y;
         chosen = true;
       }
     }
 
-    if (!chosen && (!room.doorUnlocked || room.stateTimer > 25)) {
+    if (!chosen && !bot.heldItem && (!room.doorUnlocked || room.stateTimer > 28)) {
+      const availItem = level.items.find(it => !it.collected && Math.hypot(it.x - bot.x, it.y - bot.y) < 220);
+      if (availItem) {
+        goalX = availItem.x;
+        goalY = availItem.y;
+        chosen = true;
+      }
+    }
+
+    if (!chosen && (!room.doorUnlocked || room.stateTimer > 24)) {
       let nearest = null;
       let bestDist = Infinity;
       for (const c of level.coins) {
@@ -1287,7 +1441,7 @@ function updateAIBot(room, bot, botIndex) {
           nearest = c;
         }
       }
-      if (nearest && bestDist < 240) {
+      if (nearest && bestDist < 280) {
         goalX = nearest.x;
         goalY = nearest.y;
         chosen = true;
@@ -1374,7 +1528,7 @@ function stepPlayingRoom(room) {
   const spikeInfo = getSpikeState(room.levelElapsed);
   room.spikePhase = spikeInfo.phase;
 
-  // 2. 第 3 关开局 5 秒刷新高分王冠
+  // 2. 王冠关开局 10 秒刷新高分王冠
   if (room.crown.existsOnMap && !room.crown.spawned && room.levelElapsed >= CROWN_SPAWN_DELAY) {
     room.crown.spawned = true;
     room.crown.x = level.crownSpawn.x;
@@ -1384,6 +1538,50 @@ function stepPlayingRoom(room) {
   }
   if (room.crown.pickupCooldown > 0) {
     room.crown.pickupCooldown = Math.max(0, room.crown.pickupCooldown - DT);
+  }
+
+  // 2.5 中场空投：第 25 秒全图随机投放 2 个黄金宝箱(+25分) + 2 个强力搅局道具
+  if (!room.airdropSpawned && room.levelElapsed >= AIRDROP_TIME && level.safeFloors && level.safeFloors.length >= 4) {
+    room.airdropSpawned = true;
+    const candidates = shuffle(level.safeFloors).filter(tile => {
+      const tooCloseToPlayer = room.players.some(p => !p.escaped && Math.hypot(p.x - tile.x, p.y - tile.y) < 38);
+      const hasCoin = level.coins.some(c => !c.collected && c.col === tile.col && c.row === tile.row);
+      const hasItem = level.items.some(it => !it.collected && it.col === tile.col && it.row === tile.row);
+      return !tooCloseToPlayer && !hasCoin && !hasItem;
+    });
+    const chosenSpots = (candidates.length >= 4 ? candidates : shuffle(level.safeFloors)).slice(0, 4);
+    const dropFXSpots = [];
+    const dropItemPool = ['FREEZE', 'TURBO', 'SMOKE', 'DISGUISE'];
+
+    chosenSpots.forEach((spot, idx) => {
+      if (idx < 2) {
+        level.coins.push({
+          id: `airdrop_chest_${Date.now()}_${idx}`,
+          col: spot.col,
+          row: spot.row,
+          x: spot.x,
+          y: spot.y,
+          value: 25,
+          isChest: true,
+          collected: false
+        });
+      } else {
+        const randType = dropItemPool[Math.floor(Math.random() * dropItemPool.length)];
+        level.items.push({
+          id: `airdrop_item_${Date.now()}_${idx}`,
+          type: randType,
+          col: spot.col,
+          row: spot.row,
+          x: spot.x,
+          y: spot.y,
+          collected: false
+        });
+      }
+      dropFXSpots.push({ x: spot.x, y: spot.y });
+    });
+
+    addRoomBanner(room, '🎁 中场空投降临！2个黄金宝箱(+25分)与强力道具已投放全场！', 'gold', 5200);
+    pushEvent(room, { type: 'airdrop', x: 400, y: 280, spots: dropFXSpots, sound: 'airdrop' });
   }
 
   // 3. 更新烟雾弹计时
@@ -1402,10 +1600,14 @@ function stepPlayingRoom(room) {
     }
   }
 
-  // 5. 更新每位玩家计时器与位移（分 2 子步防高速击退穿墙）
+  // 5. 更新每位玩家计时器与位移（分 2 子步防高速击退/弹射穿墙）
   for (const p of room.players) {
     if (p.pushCooldown > 0) p.pushCooldown = Math.max(0, p.pushCooldown - DT);
     if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - DT);
+    if (p.freezeTimer > 0) p.freezeTimer = Math.max(0, p.freezeTimer - DT);
+    if (p.turboTimer > 0) p.turboTimer = Math.max(0, p.turboTimer - DT);
+    if (p.portalCooldown > 0) p.portalCooldown = Math.max(0, p.portalCooldown - DT);
+    if (p.jumpCooldown > 0) p.jumpCooldown = Math.max(0, p.jumpCooldown - DT);
     if (p.emoteTimer > 0) {
       p.emoteTimer -= DT;
       if (p.emoteTimer <= 0) p.emote = null;
@@ -1423,6 +1625,8 @@ function stepPlayingRoom(room) {
         p.lastSafePos = { x: p.x, y: p.y };
         p.invulnTimer = INVULN_DURATION;
         p.knockbackTimer = 0;
+        p.freezeTimer = 0;
+        p.jumpAirTimer = 0;
       }
       continue;
     }
@@ -1436,6 +1640,16 @@ function stepPlayingRoom(room) {
       if (p.knockbackTimer < 1e-6) p.knockbackTimer = 0;
       moveVx = p.knockbackVx;
       moveVy = p.knockbackVy;
+    } else if (p.jumpAirTimer > 1e-6) {
+      // 蹦床弹射腾空期间高速飞跃（无视深渊与尖刺）
+      p.jumpAirTimer -= DT;
+      if (p.jumpAirTimer < 1e-6) p.jumpAirTimer = 0;
+      moveVx = p.jumpVx;
+      moveVy = p.jumpVy;
+    } else if (p.freezeTimer > 0) {
+      // 被冰冻雷冰封期间原地定身
+      moveVx = 0;
+      moveVy = 0;
     } else {
       let ix = p.inputX;
       let iy = p.inputY;
@@ -1446,7 +1660,9 @@ function stepPlayingRoom(room) {
           iy /= mag;
         }
         p.facingAngle = Math.atan2(iy, ix);
-        const speed = p.hasCrown ? BASE_SPEED * CROWN_SPEED_MULT : BASE_SPEED;
+        let speed = BASE_SPEED;
+        if (p.hasCrown) speed *= CROWN_SPEED_MULT;
+        if (p.turboTimer > 0) speed *= TURBO_SPEED_MULT;
         moveVx = ix * speed;
         moveVy = iy * speed;
       }
@@ -1502,8 +1718,63 @@ function stepPlayingRoom(room) {
     p.inSmoke = room.smokes.some(s => Math.hypot(p.x - s.x, p.y - s.y) <= s.radius);
   }
 
-  // 8. 陷阱判定：深渊 P 与激活态定时尖刺 T
+  // 7.5 互动地形机关：双向时空传送门 (O) 与 弹射蹦床 (J)
+  if (level.portals && level.portals.length >= 2) {
+    for (const p of activePlayers) {
+      if (p.portalCooldown > 0 || p.jumpAirTimer > 0) continue;
+      for (let i = 0; i < level.portals.length; i++) {
+        const portal = level.portals[i];
+        if (Math.hypot(p.x - portal.x, p.y - portal.y) <= 20) {
+          const dest = level.portals[(i + 1) % level.portals.length];
+          const fromX = p.x;
+          const fromY = p.y;
+          p.x = dest.x;
+          p.y = dest.y;
+          p.portalCooldown = PORTAL_COOLDOWN;
+          p.knockbackTimer = 0;
+          pushEvent(room, {
+            type: 'portalWarp',
+            fromX,
+            fromY,
+            x: dest.x,
+            y: dest.y,
+            sound: 'portal'
+          });
+          break;
+        }
+      }
+    }
+  }
+
+  if (level.jumpPads && level.jumpPads.length > 0) {
+    for (const p of activePlayers) {
+      if (p.jumpCooldown > 0 || p.jumpAirTimer > 0 || p.freezeTimer > 0) continue;
+      for (const pad of level.jumpPads) {
+        if (Math.hypot(p.x - pad.x, p.y - pad.y) <= 20) {
+          const hasMove = Math.hypot(p.inputX, p.inputY) > 0.12;
+          const launchAngle = hasMove ? Math.atan2(p.inputY, p.inputX) : p.facingAngle;
+          p.facingAngle = launchAngle;
+          p.jumpAirTimer = JUMP_DURATION;
+          p.jumpCooldown = JUMP_COOLDOWN;
+          p.jumpVx = Math.cos(launchAngle) * JUMP_SPEED;
+          p.jumpVy = Math.sin(launchAngle) * JUMP_SPEED;
+          p.knockbackTimer = 0;
+          pushEvent(room, {
+            type: 'jumpLaunch',
+            x: pad.x,
+            y: pad.y,
+            angle: launchAngle,
+            sound: 'jump'
+          });
+          break;
+        }
+      }
+    }
+  }
+
+  // 8. 陷阱判定：深渊 P 与激活态定时尖刺 T（蹦床腾空期间安全飞跃）
   for (const p of activePlayers) {
+    if (p.jumpAirTimer > 0) continue;
     const col = clamp(Math.floor(p.x / TILE_SIZE), 0, GRID_COLS - 1);
     const row = clamp(Math.floor(p.y / TILE_SIZE), 0, GRID_ROWS - 1);
     const tile = level.grid[row][col];
@@ -1522,6 +1793,7 @@ function stepPlayingRoom(room) {
       p.roundStats.deaths++;
       p.respawnTimer = RESPAWN_DELAY;
       p.knockbackTimer = 0;
+      p.freezeTimer = 0;
 
       // 若持有王冠，王冠弹回其掉落前的安全点
       if (p.hasCrown) {
@@ -1556,22 +1828,23 @@ function stepPlayingRoom(room) {
   const pickupDist = PLAYER_RADIUS + 12;
 
   for (const p of aliveNow) {
-    // 普通金币 C (+10 分)
+    // 普通金币 C (+10 分) 与 空投黄金宝箱 (+25 分)
     for (const coin of level.coins) {
       if (coin.collected) continue;
       if (Math.hypot(p.x - coin.x, p.y - coin.y) <= pickupDist) {
         coin.collected = true;
-        adjustRoundScore(p, 10);
+        const pts = coin.value || 10;
+        adjustRoundScore(p, pts);
         p.stats.coinsCollected++;
         p.roundStats.coins++;
         pushEvent(room, {
           type: 'floatText',
           x: coin.x,
           y: coin.y - 12,
-          text: '+10',
-          color: '#facc15',
+          text: coin.isChest ? `+${pts} 黄金宝箱!` : `+${pts}`,
+          color: coin.isChest ? '#fbbf24' : '#facc15',
           targetPlayerId: p.id,
-          sound: 'coin'
+          sound: coin.isChest ? 'quest' : 'coin'
         });
         updateLiveSideQuest(room, p);
       }
@@ -1674,9 +1947,18 @@ function stepPlayingRoom(room) {
       room.doorProgress = Math.min(DOOR_HOLD_REQUIRED, room.doorProgress + DT);
       if (room.doorProgress >= DOOR_HOLD_REQUIRED) {
         room.doorUnlocked = true;
+        // 为开门瞬间正踩在 A 或 B 踏板上的玩家结算“模范开门人”副任务
+        const unlockHolders = new Set([...onA, ...onB]);
+        for (const holder of unlockHolders) {
+          holder.roundStats.heldPlateUnlock = true;
+          updateLiveSideQuest(room, holder);
+        }
         addRoomBanner(room, '🚪 终点大门已永久解锁！快冲向顶部大门过关！', 'success', 5000);
         pushEvent(room, { type: 'doorUnlock', x: 400, y: 60, sound: 'doorUnlock' });
       }
+    } else if (room.doorProgress > 0) {
+      // 松开踏板后进度缓慢回退，增加双人配合的博弈张力
+      room.doorProgress = Math.max(0, room.doorProgress - DT * 0.4);
     }
   } else {
     room.plateAActive = true;
@@ -1797,6 +2079,7 @@ function broadcastLobbyState(room) {
     state: room.state,
     hostId: room.hostId,
     soloDebugMode: room.soloDebugMode,
+    matchRounds: room.matchRounds,
     autoTeamBalance: room.autoTeamBalance,
     teamConfig: room.teamConfig,
     patternPreview: formatPatternText(room.teamConfig.filter(n => n > 0)),
@@ -1838,7 +2121,9 @@ function buildPerPlayerPhasePayload(room, viewer) {
     mySideQuest: viewer.sideQuest,
     levelMeta: room.level ? {
       index: room.level.index,
+      theme: room.level.theme,
       number: room.level.number,
+      totalRounds: room.level.totalRounds,
       name: room.level.name,
       subtitle: room.level.subtitle,
       scanRequired: room.level.scanRequired,
@@ -1895,7 +2180,7 @@ function emitPlayingSnapshot(room) {
   // 预构造公共非机密部分（仅发送尚未拾取的物品，大幅瘦身 20Hz 网络流量）
   const publicCoins = level.coins
     .filter(c => !c.collected)
-    .map(c => ({ id: c.id, x: c.x, y: c.y, collected: false }));
+    .map(c => ({ id: c.id, x: c.x, y: c.y, value: c.value || 10, isChest: Boolean(c.isChest), collected: false }));
   const publicItems = level.items
     .filter(it => !it.collected)
     .map(it => ({ id: it.id, type: it.type, x: it.x, y: it.y, collected: false }));
@@ -1931,6 +2216,9 @@ function emitPlayingSnapshot(room) {
         respawnLeft: p.respawnTimer > 0 ? Number(p.respawnTimer.toFixed(1)) : 0,
         invuln: p.invulnTimer > 0,
         knockback: p.knockbackTimer > 0,
+        frozen: p.freezeTimer > 0,
+        turbo: p.turboTimer > 0,
+        jumping: p.jumpAirTimer > 0,
         hasCrown: maskedBySmoke ? false : p.hasCrown,
         emote: maskedBySmoke ? null : p.emote
       };
@@ -1958,7 +2246,11 @@ function emitPlayingSnapshot(room) {
       state: room.state,
       timeLeft: Math.max(0, Number(room.stateTimer.toFixed(1))),
       levelNumber: level.number,
+      totalRounds: level.totalRounds,
+      levelTheme: level.theme,
       levelName: level.name,
+      airdropSpawned: room.airdropSpawned,
+      airdropCountdown: room.airdropSpawned ? 0 : Math.max(0, Number((AIRDROP_TIME - room.levelElapsed).toFixed(1))),
       escapedCount,
       requiredEscapes,
       totalPlayers: room.players.length,
@@ -2028,7 +2320,7 @@ setInterval(() => {
     } else if (room.state === 'ROUND_RESULT') {
       room.stateTimer -= DT;
       if (room.stateTimer <= 0) {
-        if (room.levelIndex < RAW_LEVELS.length - 1) {
+        if (room.levelIndex < room.levelSeq.length - 1) {
           beginRoundIntro(room, room.levelIndex + 1);
         } else {
           beginDeductionVote(room);
@@ -2225,6 +2517,22 @@ io.on('connection', (socket) => {
       });
     }
     broadcastLobbyState(room);
+  });
+
+  /**
+   * 房主切换本局总关数模式（5 关完整派对 / 3 关快速局）
+   */
+  socket.on('updateMatchRounds', (payload = {}, ack) => {
+    const info = socketIndex.get(socket.id);
+    if (!info) return;
+    const room = rooms.get(info.roomCode);
+    if (!room || room.hostId !== info.playerId || room.state !== 'LOBBY') return;
+
+    const rounds = Number(payload.rounds) === 3 ? 3 : 5;
+    room.matchRounds = rounds;
+    room.levelSeq = getLevelSequence(rounds);
+    broadcastLobbyState(room);
+    if (typeof ack === 'function') ack({ ok: true, matchRounds: room.matchRounds });
   });
 
   /**
