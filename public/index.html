@@ -8,9 +8,17 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <!-- 氛围背景极光光斑与科技细网格（纯 CSS 零开销） -->
+  <div class="ambient-backdrop" aria-hidden="true">
+    <div class="ambient-grid"></div>
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-orb orb-3"></div>
+  </div>
+
   <!-- 手机竖屏大厅友好提示条（对局时会自动旋转为满屏横屏） -->
   <div id="orientation-tip" class="orientation-tip">
-    <span>📱 对局开始后手机将自动切换为<strong>满屏横屏</strong>模式，建议横握双手游玩！</span>
+    <span>📱 开始游戏后将自动切换为<strong>满屏横屏</strong>模式，横握手机手感最佳！</span>
     <button id="dismiss-orient-btn" type="button" aria-label="关闭提示">✕</button>
   </div>
 
@@ -21,54 +29,88 @@
   <section id="screen-entry" class="screen active">
     <div class="entry-shell">
       <header class="brand-header">
-        <div class="brand-logo-balls">
-          <span class="logo-ball b1"></span>
-          <span class="logo-ball b2"></span>
-          <span class="logo-ball b3"></span>
+        <!-- 3 只会呼吸跳动的几何萌球吉祥物 -->
+        <div class="brand-mascots" aria-hidden="true">
+          <div class="mascot m1">
+            <span class="m-bubble">❓</span>
+            <span class="m-eyes"><i></i><i></i></span>
+            <span class="m-blush"></span>
+          </div>
+          <div class="mascot m2">
+            <span class="m-crown">👑</span>
+            <span class="m-eyes"><i></i><i></i></span>
+            <span class="m-blush"></span>
+          </div>
+          <div class="mascot m3">
+            <span class="m-bubble">😄</span>
+            <span class="m-eyes"><i></i><i></i></span>
+            <span class="m-blush"></span>
+          </div>
         </div>
-        <h1>表面队友 <span class="en-sub">SURFACE TEAMMATES</span></h1>
-        <p class="tagline">携手过关是生存底线，暗中试探与背刺才是胜负关键</p>
+
+        <div class="brand-badge-pill">2D 多人社交推理 × 合作背刺闯关</div>
+        <h1 class="brand-title">表面队友</h1>
+        <div class="brand-en">SURFACE TEAMMATES</div>
+        <p class="tagline">表面一起踩踏板过关，背地里疯狂试探谁才是真队友</p>
       </header>
 
-      <div class="entry-card">
+      <div class="entry-card glass-card">
         <div class="form-group">
-          <label for="nickname-input">你的游戏昵称</label>
-          <input id="nickname-input" type="text" maxlength="12" placeholder="输入昵称（如：老六一号）" autocomplete="off" />
+          <label for="nickname-input">🎭 你的特工代号</label>
+          <div class="input-glow-wrap">
+            <input id="nickname-input" type="text" maxlength="12" placeholder="输入游戏昵称（如：老六一号）" autocomplete="off" />
+          </div>
         </div>
 
         <div class="entry-actions-primary">
-          <button id="btn-create-room" class="btn btn-primary btn-lg" type="button">
-            ✨ 创建多人房间
+          <button id="btn-create-room" class="btn btn-primary btn-3d btn-lg" type="button">
+            <span class="btn-ico">✨</span>
+            <span>创建多人房间</span>
           </button>
-          <button id="btn-solo-debug" class="btn btn-accent btn-lg" type="button" title="自动创建房间并补齐 2 个简单 AI 机器人，方便单人立刻试玩手感">
-            🤖 单人调试快捷试玩（自动补齐 2 个 AI）
+          <button id="btn-solo-debug" class="btn btn-accent btn-3d btn-lg" type="button" title="自动创建房间并补齐 2 个简单 AI 机器人，方便单人立刻试玩手感">
+            <span class="btn-ico">🤖</span>
+            <span>单人试玩（自动配 2 个 AI）</span>
           </button>
         </div>
 
-        <div class="divider"><span>或者输入 6 位房间号加入好友</span></div>
+        <div class="divider"><span>已有好友房间？输入 6 位房间号直达</span></div>
 
         <div class="join-row">
-          <input id="room-code-input" type="text" maxlength="6" placeholder="输入 6 位房间号" autocomplete="off" />
-          <button id="btn-join-room" class="btn btn-secondary" type="button">加入房间</button>
+          <div class="input-glow-wrap flex-1">
+            <input id="room-code-input" type="text" maxlength="6" placeholder="输入 6 位房间号" autocomplete="off" />
+          </div>
+          <button id="btn-join-room" class="btn btn-secondary btn-3d" type="button">🚀 加入房间</button>
         </div>
       </div>
 
       <div class="rules-brief-grid">
-        <div class="rule-mini-card">
-          <strong>🕵️ 盲盒暗阵营</strong>
-          <p>开局只知自己阵营颜色与总格局（如 2v1），不知谁是队友，甚至独狼也不知自己是独狼。</p>
+        <div class="rule-mini-card c-red">
+          <div class="rule-ico">🕵️</div>
+          <div class="rule-body">
+            <strong>盲盒暗阵营</strong>
+            <p>开局仅知己方阵营颜色与总格局（如 2v1），独狼甚至不知自己是独狼。</p>
+          </div>
         </div>
-        <div class="rule-mini-card">
-          <strong>⚖️ 强制共生过关</strong>
-          <p>需双人踩 A+B 踏板开门；若过关人数不足半数触发<strong>团灭惩罚</strong>，全员本关得分清零！</p>
+        <div class="rule-mini-card c-cyan">
+          <div class="rule-ico">⚖️</div>
+          <div class="rule-body">
+            <strong>强制共生过关</strong>
+            <p>双人同踩 A+B 踏板解锁大门；过关不足半数触发<strong>团灭清零</strong>！</p>
+          </div>
         </div>
-        <div class="rule-mini-card">
-          <strong>📡 水晶与扫描圈</strong>
-          <p>己方金光水晶 +30 分（误食敌方 -10 分）；凑齐人数踩扫描圈验明圈内是否同阵营。</p>
+        <div class="rule-mini-card c-gold">
+          <div class="rule-ico">📡</div>
+          <div class="rule-body">
+            <strong>水晶与扫描圈</strong>
+            <p>己方金光水晶 +30 分（误食敌方 -10 分）；凑人数踩扫描圈验明敌友。</p>
+          </div>
         </div>
-        <div class="rule-mini-card">
-          <strong>🗳️ 终局认亲夺冠</strong>
-          <p>3 关后秘密投票指认队友（全对 +40 分），按<strong>阵营人均分</strong>决出最终冠军！</p>
+        <div class="rule-mini-card c-purple">
+          <div class="rule-ico">🗳️</div>
+          <div class="rule-body">
+            <strong>终局认亲夺冠</strong>
+            <p>3 关后秘密投票认亲（全对 +40 分），按<strong>阵营人均分</strong>决出冠军！</p>
+          </div>
         </div>
       </div>
     </div>
@@ -77,60 +119,64 @@
   <!-- ==================== 2. 房间大厅界面 ==================== -->
   <section id="screen-lobby" class="screen">
     <div class="lobby-shell">
-      <div class="lobby-topbar">
-        <button id="btn-leave-room" class="btn btn-ghost btn-sm" type="button">← 退出房间</button>
+      <div class="lobby-topbar glass-card">
+        <button id="btn-leave-room" class="btn btn-ghost btn-sm" type="button">← 返回首页</button>
         <div class="room-code-box">
-          <span class="label">房间号</span>
+          <span class="code-tag">房间邀请码</span>
           <strong id="lobby-room-code">------</strong>
-          <button id="btn-copy-link" class="btn btn-secondary btn-sm" type="button">复制邀请链接</button>
+          <button id="btn-copy-link" class="btn btn-primary btn-xs" type="button">📋 复制链接</button>
         </div>
         <button id="btn-mute-lobby" class="btn btn-ghost btn-sm btn-mute-toggle" type="button">🔊 音效开</button>
       </div>
 
       <div class="lobby-body">
-        <!-- 左侧：玩家座位列表 -->
-        <div class="panel lobby-players-panel">
+        <!-- 左侧：备战舱成员席位 -->
+        <div class="panel glass-card lobby-players-panel">
           <div class="panel-header">
-            <h2>房间成员 <span id="lobby-player-count">(1/8)</span></h2>
-            <span class="hint-tag">支持 3~8 人跨端同服</span>
+            <h2>👥 备战舱成员 <span id="lobby-player-count" class="count-accent">(1/8)</span></h2>
+            <span class="hint-tag">3~8 人跨端同服</span>
           </div>
           <div id="lobby-players-grid" class="players-seat-grid"></div>
         </div>
 
-        <!-- 右侧：房主阵营设置与单人调试开关 -->
-        <div class="panel lobby-config-panel">
+        <!-- 右侧：房主阵营控制台 -->
+        <div class="panel glass-card lobby-config-panel">
           <div class="panel-header">
-            <h2>阵营格局设置</h2>
+            <h2>🎛️ 阵营格局控制台</h2>
             <span id="lobby-pattern-badge" class="pattern-badge">2人 vs 1人</span>
           </div>
 
           <div class="config-section">
             <div class="preset-row">
               <button id="btn-auto-balance" class="btn btn-chip active" type="button">⚖️ 自动平衡</button>
-              <button id="btn-custom-2team" class="btn btn-chip" type="button">2 阵营自定义</button>
-              <button id="btn-custom-3team" class="btn btn-chip" type="button">3 阵营混战(6~8人)</button>
+              <button id="btn-custom-2team" class="btn btn-chip" type="button">⚔️ 2阵营自定义</button>
+              <button id="btn-custom-3team" class="btn btn-chip" type="button">🔥 3阵营(6~8人)</button>
             </div>
 
             <div id="team-custom-controls" class="team-sliders"></div>
 
-            <p class="security-note">
-              🔒 防泄密保护：各队人数将在开局时<strong>随机分配给不同颜色阵营</strong>，拿到任何颜色都不会直接暴露你是不是独狼！
-            </p>
+            <div class="security-note">
+              <span>🔒</span>
+              <span>防泄密机制：各队人数在开局时<strong>随机映射阵营颜色</strong>，拿到任何颜色都不会暴露自己是不是独狼。</span>
+            </div>
             <div id="lobby-validation-msg" class="validation-msg ok">等待至少 3 名玩家加入</div>
           </div>
 
           <div class="solo-toggle-box">
-            <label class="switch-row" for="chk-solo-bots">
-              <input id="chk-solo-bots" type="checkbox" />
-              <span class="switch-text">
-                <strong>🤖 单人调试：自动补齐 2 个简单 AI 机器人</strong>
-                <small>真人和朋友联机时默认关闭；勾选后一个人即可直接开局试玩手感</small>
+            <label class="modern-switch-row" for="chk-solo-bots">
+              <div class="switch-text">
+                <strong>🤖 单人调试模式（自动补齐 2 个 AI）</strong>
+                <small>好友联机默认关闭；打开后 1 个人也能直接开局试玩</small>
+              </div>
+              <span class="toggle-control">
+                <input id="chk-solo-bots" type="checkbox" />
+                <span class="toggle-slider"></span>
               </span>
             </label>
           </div>
 
           <div class="lobby-start-footer">
-            <button id="btn-start-game" class="btn btn-primary btn-lg btn-block" type="button" disabled>
+            <button id="btn-start-game" class="btn btn-primary btn-3d btn-lg btn-block" type="button" disabled>
               🚀 开始游戏
             </button>
           </div>
@@ -141,7 +187,7 @@
 
   <!-- ==================== 3. 游戏主舞台界面 (ROUND_INTRO / PLAYING / ROUND_RESULT) ==================== -->
   <section id="screen-game" class="screen">
-    <!-- 顶部紧凑全局状态栏 -->
+    <!-- 顶部精致磨砂 HUD 状态条 -->
     <header class="game-hud-topbar">
       <div class="hud-left">
         <span id="hud-level-title" class="hud-level">第 1/3 关 · 破冰广场</span>
@@ -149,7 +195,7 @@
       </div>
       <div class="hud-center">
         <span id="hud-timer" class="hud-timer">75.0s</span>
-        <span id="hud-escape-progress" class="hud-pill">进门 0/3 (需≥2人)</span>
+        <span id="hud-escape-progress" class="hud-pill progress-pill">进门 0/3 (需≥2人)</span>
       </div>
       <div class="hud-right">
         <span id="hud-ping" class="hud-ping" title="当前网络延迟">--ms</span>
@@ -159,9 +205,9 @@
       </div>
     </header>
 
-    <!-- 游戏工作区：左侧私密信息翼 + 居中自适应画布 + 右侧快捷区 -->
+    <!-- 游戏工作区：左侧机密档案卡 + 居中画布 + 右侧表情与触控按键 -->
     <div class="game-stage-area">
-      <!-- 左上私密身份与任务卡片 -->
+      <!-- 左上私密身份档案卡 -->
       <aside id="private-hud-card" class="private-hud-card">
         <div id="hud-team-badge" class="team-secret-badge">
           <span class="dot"></span>
@@ -181,29 +227,29 @@
           <span id="hud-item-icon" class="item-icon">🎒</span>
           <div class="item-texts">
             <strong id="hud-item-name">无道具</strong>
-            <small id="hud-item-hint">拾取 M烟雾 / D伪装 (按E使用)</small>
+            <small id="hud-item-hint">拾取 M烟雾 / D伪装 (按E)</small>
           </div>
         </div>
         <div class="pc-controls-hint">
-          <span>移动: <kbd>WASD</kbd>/<kbd>↑↓←→</kbd></span>
-          <span>推搡: <kbd>Space</kbd> · 道具: <kbd>E</kbd> · 表情: <kbd>1~4</kbd></span>
+          <span>移动 <kbd>WASD</kbd>/<kbd>↑↓←→</kbd> · 推搡 <kbd>Space</kbd></span>
+          <span>道具 <kbd>E</kbd> · 表情 <kbd>1~4</kbd></span>
         </div>
       </aside>
 
-      <!-- 居中游戏画布容器 -->
+      <!-- 居中游戏画布舞台 -->
       <div id="canvas-wrap" class="canvas-wrap">
         <canvas id="game-canvas" width="800" height="560"></canvas>
 
-        <!-- 顶部居中事件广播横幅 -->
+        <!-- 顶部居中霓虹事件播报横幅 -->
         <div id="event-banner" class="event-banner hidden"></div>
 
         <!-- 已安全过关观战横条 -->
         <div id="spectate-bar" class="spectate-bar hidden">
-          🎉 你已安全进门过关 (+20分)！正在观战场上其他人的表演...
+          🎉 你已安全过关 (+20分)！正在观战剩余“表面队友”的精彩表演...
         </div>
       </div>
 
-      <!-- 右上表情快捷按钮组（手机与电脑均可点击） -->
+      <!-- 右上表情快捷圆钮 -->
       <div id="emote-bar" class="emote-bar">
         <button class="emote-btn" data-emote="1" type="button" title="快捷键 1">❓</button>
         <button class="emote-btn" data-emote="2" type="button" title="快捷键 2">❗</button>
@@ -211,22 +257,28 @@
         <button class="emote-btn" data-emote="4" type="button" title="快捷键 4">😡</button>
       </div>
 
-      <!-- 手机/触屏操控层：左下角虚拟摇杆 + 右下角推搡与道具大圆按钮 -->
+      <!-- 手机/触屏操控层：双环科技虚拟摇杆 + 镜面立体技能大圆按钮 -->
       <div id="touch-controls" class="touch-controls">
         <div id="joystick-zone" class="joystick-zone">
           <div id="joystick-base" class="joystick-base">
+            <span class="joy-arrow up"></span>
+            <span class="joy-arrow down"></span>
+            <span class="joy-arrow left"></span>
+            <span class="joy-arrow right"></span>
             <div id="joystick-stick" class="joystick-stick"></div>
           </div>
         </div>
 
         <div class="touch-action-buttons">
           <button id="btn-touch-item" class="action-circle-btn item-btn disabled" type="button">
+            <span class="btn-gloss"></span>
             <span id="touch-item-label" class="btn-main-text">道具</span>
             <small id="touch-item-sub" class="btn-sub-text">空</small>
           </button>
           <button id="btn-touch-push" class="action-circle-btn push-btn" type="button">
+            <span class="btn-gloss"></span>
             <div id="push-cd-mask" class="cd-mask"></div>
-            <span class="btn-main-text">推搡</span>
+            <span class="btn-main-text">💨 推搡</span>
             <small id="touch-push-cd" class="btn-sub-text">就绪</small>
           </button>
         </div>
@@ -235,19 +287,19 @@
 
     <!-- 阶段浮层 A：ROUND_INTRO (5秒开局私密提示) -->
     <div id="overlay-intro" class="stage-overlay hidden">
-      <div class="modal-card intro-modal">
+      <div class="modal-card intro-modal glass-modal">
         <div class="intro-level-tag" id="intro-level-tag">第 1 / 3 关</div>
         <h2 id="intro-level-name">《破冰广场》</h2>
         <p id="intro-level-sub" class="modal-sub">踩住 A/B 双人踏板开启大门，利用中央扫描圈试探敌友！</p>
 
         <div id="intro-secret-box" class="intro-secret-box">
-          <div class="secret-label">🤫 仅你可见的秘密身份</div>
+          <div class="secret-label">🤫 绝对机密 · 仅你屏幕可见</div>
           <div id="intro-team-pill" class="intro-team-pill">你的阵营：绯红阵营</div>
           <div id="intro-pattern-line" class="intro-pattern-line">本局阵容格局：<strong>2人 vs 1人</strong>（己方人数未知）</div>
         </div>
 
         <div class="intro-quest-card">
-          <span class="q-badge">本关秘密副任务 (+25分)</span>
+          <span class="q-badge">🎯 本关秘密副任务（完成 +25 分）</span>
           <strong id="intro-quest-title">暗中使绊</strong>
           <p id="intro-quest-desc">本关内成功推搡任意玩家 2 次</p>
         </div>
@@ -260,7 +312,7 @@
 
     <!-- 阶段浮层 B：ROUND_RESULT (6秒小局结算，不公开阵营) -->
     <div id="overlay-round-result" class="stage-overlay hidden">
-      <div class="modal-card result-modal">
+      <div class="modal-card result-modal glass-modal">
         <div id="rr-status-banner" class="rr-status-banner ok">
           ✅ 协作达标！成功过关
         </div>
@@ -283,12 +335,12 @@
   <section id="screen-vote" class="screen">
     <div class="vote-shell">
       <header class="vote-header">
-        <div class="vote-timer-badge">剩余 <strong id="vote-timer">30</strong> 秒</div>
+        <div class="vote-timer-badge">⏳ 剩余 <strong id="vote-timer">30</strong> 秒</div>
         <h2>🕵️ 终局秘密认亲投票</h2>
-        <p>勾选你认为<strong>与你同一阵营的所有真队友</strong>（不漏选、不多选，全对奖励 <strong>+40 分</strong>！）</p>
-        <div class="vote-my-clue">
+        <p>经过 3 关尔虞我诈，勾选你认为<strong>与你同一阵营的所有真队友</strong>（全对奖励 <strong>+40 分</strong>！）</p>
+        <div class="vote-my-clue glass-card">
           <span>你的秘密阵营：<strong id="vote-my-team">绯红阵营</strong></span>
-          <span>·</span>
+          <span class="clue-sep">|</span>
           <span>本局人数格局：<strong id="vote-pattern">2人 vs 1人</strong></span>
         </div>
       </header>
@@ -297,12 +349,12 @@
 
       <div class="lone-wolf-wrap">
         <button id="btn-lone-wolf" class="lone-wolf-btn" type="button">
-          🐺 我是独狼（没有队友）
+          🐺 我是独狼（场上没有我的队友）
         </button>
       </div>
 
       <footer class="vote-footer">
-        <button id="btn-submit-vote" class="btn btn-primary btn-lg" type="button">
+        <button id="btn-submit-vote" class="btn btn-primary btn-3d btn-lg" type="button">
           ✅ 确认提交认亲名单
         </button>
         <span id="vote-progress-text" class="vote-progress-text">已提交 0 / 3 人</span>
@@ -321,15 +373,15 @@
       <!-- 阵营人均分对比卡片 -->
       <div id="final-teams-row" class="final-teams-row"></div>
 
-      <!-- 四大趣味称号颁奖台 -->
+      <!-- 四大趣味称号荣耀勋章墙 -->
       <div class="awards-section">
-        <h3>🎖️ 本局趣味称号</h3>
+        <h3>🎖️ 本局荣耀与趣味称号</h3>
         <div id="final-awards-grid" class="final-awards-grid"></div>
       </div>
 
       <!-- 投票认亲连线图 + 真实阵营得分明细 -->
       <div class="final-detail-grid">
-        <div class="panel vote-graph-panel">
+        <div class="panel glass-card vote-graph-panel">
           <h3>🔗 真实阵营与认亲投票连线</h3>
           <canvas id="vote-graph-canvas" width="420" height="280"></canvas>
           <div class="graph-legend">
@@ -338,17 +390,17 @@
           </div>
         </div>
 
-        <div class="panel final-scoreboard-panel">
+        <div class="panel glass-card final-scoreboard-panel">
           <h3>📊 全员身份揭晓与得分明细</h3>
           <div id="final-players-table" class="final-players-table"></div>
         </div>
       </div>
 
       <footer class="final-footer">
-        <button id="btn-play-again" class="btn btn-primary btn-lg" type="button">
+        <button id="btn-play-again" class="btn btn-primary btn-3d btn-lg" type="button">
           🔄 再来一局（重新随机阵营）
         </button>
-        <button id="btn-back-lobby" class="btn btn-secondary btn-lg" type="button">
+        <button id="btn-back-lobby" class="btn btn-secondary btn-3d btn-lg" type="button">
           🏠 返回房间大厅
         </button>
       </footer>
