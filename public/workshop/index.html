@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>《表面队友 2.0》潮玩机甲工坊大逃亡 — 合作打怪 × 暗中背刺</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 全屏 3D 潮玩派对背景 -->
+  <div class="hero-backdrop" aria-hidden="true">
+    <div class="hero-bg-image"></div>
+    <div class="hero-vignette"></div>
+  </div>
+
+  <!-- 手机竖屏大厅友好提示 -->
+  <div id="orientation-tip" class="orientation-tip">
+    <span>进入工坊后自动切换为<strong>满屏横屏</strong>模式，横握手机激战更爽</span>
+    <button id="dismiss-orient-btn" type="button" aria-label="关闭提示">✕</button>
+  </div>
+
+  <!-- 全局 Toast -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- ==================== 1. 首页入口 ==================== -->
+  <section id="screen-entry" class="screen active">
+    <div class="entry-corner-bar">
+      <a href="/" class="toy-pill-btn" style="text-decoration:none;background:#facc15;color:#0f1326">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        <span>切回主线：5关合作闯关</span>
+      </a>
+      <button id="btn-open-guide" class="toy-pill-btn" type="button">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span>玩法指南</span>
+      </button>
+    </div>
+
+    <div class="entry-shell">
+      <header class="brand-header">
+        <div class="title-sticker-wrap">
+          <span class="title-tape">乱斗模式 · 打怪搬核 × 停电抓内鬼</span>
+          <h1 class="brand-title">机甲工坊</h1>
+          <div class="brand-en-ribbon">MECHA WORKSHOP · 表面队友衍生玩法</div>
+        </div>
+      </header>
+
+      <div class="entry-console toy-card">
+        <div class="console-name-row">
+          <label for="nickname-input" class="field-tag">特工代号</label>
+          <input id="nickname-input" type="text" maxlength="12" placeholder="起个响亮代号（如：电锯老六）" autocomplete="off" />
+        </div>
+
+        <div class="entry-actions-primary">
+          <button id="btn-create-room" class="btn btn-yellow btn-lg" type="button">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+            <span>创建好友房间</span>
+          </button>
+          <button id="btn-solo-debug" class="btn btn-coral btn-lg" type="button" title="自动补齐 3 个戏精 AI 凑满 4 人局，一个人立刻开打">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M12 8V4M8 4h8M9 13v2M15 13v2"/></svg>
+            <span>单人试玩 (配3AI)</span>
+          </button>
+        </div>
+
+        <div class="join-dock">
+          <span class="join-label">房间码</span>
+          <input id="room-code-input" class="flex-1" type="text" maxlength="6" placeholder="输入 6 位邀请码" autocomplete="off" />
+          <button id="btn-join-room" class="btn btn-teal" type="button">加入</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 玩法指南弹窗 -->
+    <div id="overlay-guide" class="stage-overlay hidden">
+      <div class="guide-modal toy-card">
+        <div class="guide-head">
+          <span class="stamp-tag">2.0 玩法指南</span>
+          <h3>如何玩转《潮玩机甲工坊大逃亡》？</h3>
+          <button id="btn-close-guide" class="close-x-btn" type="button" aria-label="关闭">✕</button>
+        </div>
+        <div class="guide-steps">
+          <div class="guide-item g-cyan">
+            <span class="g-num">01</span>
+            <div>
+              <strong>爽快打怪 + 分工搬核合作</strong>
+              <p>左键发射脉冲枪清扫<strong>发条蜘蛛、冲锋电锯与激光炮台</strong>；按 <code>E</code> 扛起能量核心（扛核不能开枪，快喊队友护送、踩开关开激光门！），运 4 颗进中央反应堆启动逃生舱！</p>
+            </div>
+          </div>
+          <div class="guide-item g-mint">
+            <span class="g-num">02</span>
+            <div>
+              <strong>倒地 1.8 秒冒死救援</strong>
+              <p>血量归零会倒地发出 <strong>SOS 警报</strong>！队友贴近 1.8 秒就能把你拉起！也可以用 <code>E</code> 向前抛传电池接力，团队感直接拉满！</p>
+            </div>
+          </div>
+          <div class="guide-item g-red">
+            <span class="g-num">03</span>
+            <div>
+              <strong>黑心内鬼三大阴间破坏技</strong>
+              <p>内鬼拥有 <code>Q</code> <strong>全厂拉闸停电</strong>（手电筒视野+趁黑开枪暗算好人）、<code>F</code> <strong>掉包假电池</strong>（塞进反应堆 2.5s 后爆黑烟倒扣 -20%！）、<code>C</code> <strong>释放机械怪潮</strong>！</p>
+            </div>
+          </div>
+          <div class="guide-item g-yellow">
+            <span class="g-num">04</span>
+            <div>
+              <strong>拍铃对质 + 巨型弹簧弹飞放逐</strong>
+              <p>怀疑身边人是老六？冲到中央<strong>紧急拍铃台</strong>按 <code>E</code>（或靠近倒地队友按 <code>R</code> 报告），一键甩锅指控 + 投票把内鬼用大弹簧弹飞出工坊！</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 2. 备战房间大厅 ==================== -->
+  <section id="screen-lobby" class="screen">
+    <div class="lobby-shell">
+      <div class="lobby-topbar toy-card">
+        <button id="btn-leave-room" class="btn btn-dark btn-sm" type="button">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+          <span>离开</span>
+        </button>
+
+        <div class="ticket-code-box">
+          <span class="ticket-tag">WORKSHOP PASS</span>
+          <strong id="lobby-room-code">------</strong>
+          <button id="btn-copy-link" class="btn btn-yellow btn-xs" type="button">复制链接</button>
+        </div>
+
+        <button id="btn-mute-lobby" class="btn btn-dark btn-sm btn-mute-toggle" type="button">音效: 开</button>
+      </div>
+
+      <div class="lobby-body">
+        <div class="panel toy-card lobby-players-panel">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-dot cyan"></span>
+              <h2>机甲特工备战席 <span id="lobby-player-count" class="count-accent">(1/8)</span></h2>
+            </div>
+            <span class="hint-tag">3~8 人实时联机</span>
+          </div>
+          <div id="lobby-players-grid" class="players-seat-grid"></div>
+        </div>
+
+        <div class="panel toy-card lobby-config-panel">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-dot yellow"></span>
+              <h2>工坊行动配置</h2>
+            </div>
+            <span id="lobby-sab-badge" class="pattern-badge">内鬼 1 名</span>
+          </div>
+
+          <div class="config-section">
+            <div class="rounds-mode-box">
+              <span class="rounds-mode-label">黑心内鬼数量</span>
+              <div class="rounds-mode-btns">
+                <button id="btn-sab-auto" class="btn btn-chip active" type="button">自动推荐</button>
+                <button id="btn-sab-1" class="btn btn-chip" type="button">1 名</button>
+                <button id="btn-sab-2" class="btn btn-chip" type="button">2 名(6人+)</button>
+              </div>
+            </div>
+
+            <div id="solo-role-pref-box" class="rounds-mode-box hidden">
+              <span class="rounds-mode-label">单人身份体验</span>
+              <div class="rounds-mode-btns">
+                <button id="btn-pref-random" class="btn btn-chip active" type="button">随机</button>
+                <button id="btn-pref-agent" class="btn btn-chip" type="button">当好人</button>
+                <button id="btn-pref-sab" class="btn btn-chip" type="button">当内鬼</button>
+              </div>
+            </div>
+
+            <div class="security-note">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#facc15" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <span><strong>防泄密承诺</strong>：好人无法看到任何人的真实身份与假电池标记；停电时服务端按手电筒视野裁剪数据包，刺激公平！</span>
+            </div>
+            <div id="lobby-validation-msg" class="validation-msg ok">等待集结</div>
+          </div>
+
+          <div class="solo-toggle-box">
+            <label class="modern-switch-row" for="chk-solo-bots">
+              <div class="switch-text">
+                <strong>单人试玩补齐至 4 人 (含 3 个 AI)</strong>
+                <small>AI 会打怪、搬核、救人、甚至停电阴人与开会甩锅</small>
+              </div>
+              <span class="toggle-control">
+                <input id="chk-solo-bots" type="checkbox" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+          </div>
+
+          <div class="lobby-start-footer">
+            <button id="btn-start-game" class="btn btn-mint btn-lg btn-block" type="button" disabled>
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>
+              <span>全员出击 · 进入机甲工坊</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 3. 全屏大地图机甲工坊舞台 ==================== -->
+  <section id="screen-game" class="screen">
+    <!-- 满屏镜头跟随画布 -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- 顶部悬浮潮玩街机 HUD -->
+    <header class="game-hud-overlay">
+      <!-- 左上：身份牌 + 血量护盾 + 当前车间 -->
+      <div class="hud-corner-left">
+        <div id="hud-role-pill" class="role-pill agent">
+          <span class="role-dot"></span>
+          <strong id="hud-role-text">正牌特工</strong>
+        </div>
+        <div class="hp-bar-card">
+          <div class="hp-track">
+            <div id="hud-hp-fill" class="hp-fill" style="width:100%"></div>
+            <div id="hud-shield-fill" class="shield-fill" style="width:0%"></div>
+          </div>
+          <span id="hud-hp-text" class="hp-num">100</span>
+        </div>
+        <div id="hud-zone-chip" class="zone-chip">中央反应堆大厅</div>
+      </div>
+
+      <!-- 中上：反应堆充能主进度条 + 倒计时 + 停电警报 -->
+      <div class="hud-center-island">
+        <div class="reactor-meter">
+          <span class="reactor-lbl">反应堆</span>
+          <div class="reactor-track">
+            <div id="hud-reactor-fill" class="reactor-fill" style="width:0%"></div>
+          </div>
+          <strong id="hud-reactor-pct">0%</strong>
+        </div>
+        <span class="hud-sep"></span>
+        <span id="hud-timer" class="hud-timer">210s</span>
+        <span id="hud-alert-chip" class="hud-alert-chip hidden">🔦 停电 15s</span>
+      </div>
+
+      <!-- 右上：工具按钮 + 实时雷达小地图 -->
+      <div class="hud-corner-right">
+        <div class="hud-tools-row">
+          <span id="hud-score-chip" class="hud-score">0 分</span>
+          <span id="hud-ping" class="hud-ping">--ms</span>
+          <button id="btn-fullscreen-land" class="hud-icon-btn" type="button">全屏</button>
+          <button id="btn-mute-game" class="hud-icon-btn btn-mute-toggle" type="button">🔊</button>
+        </div>
+        <div class="minimap-frame">
+          <canvas id="minimap-canvas" width="160" height="112"></canvas>
+        </div>
+      </div>
+    </header>
+
+    <!-- 顶部广播横幅 -->
+    <div id="event-banner" class="event-banner hidden"></div>
+
+    <!-- 情境交互浮标提示 -->
+    <div id="context-prompt" class="context-prompt hidden">按 E 扛起能量核心</div>
+
+    <!-- 观战/倒地底部提示 -->
+    <div id="status-footer-bar" class="status-footer-bar hidden"></div>
+
+    <!-- 左下角：6 句灵魂快捷喊话（手机端自动变为紧凑折叠栏防挡摇杆） -->
+    <div id="quick-chat-bar" class="quick-chat-bar">
+      <button class="qchat-btn sos" data-chat="1" type="button"><i>1</i>救命拉我!</button>
+      <button class="qchat-btn coop" data-chat="2" type="button"><i>2</i>帮我掩护!</button>
+      <button class="qchat-btn sus" data-chat="3" type="button"><i>3</i>谁关的灯?!</button>
+      <button class="qchat-btn sus" data-chat="4" type="button"><i>4</i>谁放假电池?!</button>
+      <button class="qchat-btn accuse" data-chat="5" type="button"><i>5</i>他是内鬼!</button>
+      <button class="qchat-btn coop" data-chat="6" type="button"><i>6</i>跟我搬核!</button>
+    </div>
+
+    <!-- 中下：黑心内鬼专属 3 大阴间破坏技能栏（好人界面彻底隐藏！） -->
+    <div id="sabotage-bar" class="sabotage-bar hidden">
+      <div class="sab-tag">内鬼破坏技</div>
+      <button id="btn-sab-blackout" class="sab-btn" data-sab="BLACKOUT" type="button">
+        <span class="sab-key">Q</span>
+        <strong>🔦 拉闸停电</strong>
+        <small id="cd-sab-blackout">就绪</small>
+      </button>
+      <button id="btn-sab-fake" class="sab-btn" data-sab="FAKE_CORE" type="button">
+        <span class="sab-key">F</span>
+        <strong>💣 掉包假核</strong>
+        <small id="cd-sab-fake">就绪</small>
+      </button>
+      <button id="btn-sab-horde" class="sab-btn" data-sab="HORDE" type="button">
+        <span class="sab-key">C</span>
+        <strong>🤖 释放怪潮</strong>
+        <small id="cd-sab-horde">就绪</small>
+      </button>
+    </div>
+
+    <!-- 右下角：桌面端街机动作技能盘（触屏设备自动隐藏） -->
+    <div id="pc-skill-bar" class="pc-skill-bar">
+      <button id="pc-btn-report" class="pc-skill-btn pc-report-pad" type="button" title="报告附近倒地队友 (R)">
+        <span class="pc-keycap">R</span>
+        <span class="pc-ico">🚨</span>
+        <strong>报告</strong>
+      </button>
+      <button id="pc-btn-interact" class="pc-skill-btn pc-interact-pad" type="button" title="搬核 / 交核 / 修电 / 拍铃 (E)">
+        <span class="pc-keycap">E</span>
+        <span class="pc-ico">⚡</span>
+        <strong id="pc-interact-label">互动</strong>
+      </button>
+      <button id="pc-btn-dash" class="pc-skill-btn pc-dash-pad" type="button" title="无敌翻滚冲刺 (Space / Shift)">
+        <div id="pc-dash-cd-mask" class="cd-mask"></div>
+        <span class="pc-keycap">SPACE</span>
+        <span class="pc-push-title">翻滚</span>
+        <small id="pc-dash-cd">就绪</small>
+      </button>
+      <div class="pc-shoot-hint">
+        <kbd>WASD</kbd> 移动 · <kbd>左键</kbd> 脉冲射击
+      </div>
+    </div>
+
+    <!-- 触屏双区游戏手柄（手机横屏 / 平板自动显示） -->
+    <div id="touch-controls" class="touch-controls">
+      <div id="joystick-zone" class="joystick-zone">
+        <div id="joystick-base" class="joystick-base">
+          <span class="joy-arrow up"></span>
+          <span class="joy-arrow down"></span>
+          <span class="joy-arrow left"></span>
+          <span class="joy-arrow right"></span>
+          <div id="joystick-stick" class="joystick-stick"></div>
+        </div>
+      </div>
+
+      <!-- 手机顶部快捷喊话一键触发条 -->
+      <button id="btn-mobile-chat-toggle" class="mobile-chat-fab" type="button">💬 喊话</button>
+
+      <div class="touch-action-buttons">
+        <button id="btn-touch-report" class="action-circle-btn report-btn" type="button">
+          <span class="btn-main-text">报告</span>
+          <small class="btn-sub-text">警报</small>
+        </button>
+        <button id="btn-touch-interact" class="action-circle-btn interact-btn" type="button">
+          <span id="touch-interact-label" class="btn-main-text">互动</span>
+          <small class="btn-sub-text">搬/救/铃</small>
+        </button>
+        <button id="btn-touch-dash" class="action-circle-btn dash-btn" type="button">
+          <div id="touch-dash-cd-mask" class="cd-mask"></div>
+          <span class="btn-main-text">翻滚</span>
+          <small id="touch-dash-cd" class="btn-sub-text">就绪</small>
+        </button>
+        <button id="btn-touch-shoot" class="action-circle-btn shoot-btn" type="button">
+          <span class="btn-main-text">射击</span>
+          <small class="btn-sub-text">自动瞄准</small>
+        </button>
+      </div>
+    </div>
+
+    <!-- 开局 4.5s 秘密身份揭晓弹卡 -->
+    <div id="overlay-intro" class="stage-overlay hidden">
+      <div class="dossier-card">
+        <div class="dossier-top-strip">
+          <span class="secret-stamp">SECRET BRIEFING</span>
+          <span class="dossier-stage-tag" id="intro-role-count">4人行动 · 含1内鬼</span>
+          <span class="dossier-timer-badge"><strong id="intro-timer">5</strong>s</span>
+        </div>
+
+        <div id="intro-role-plate" class="role-reveal-plate">
+          <span class="role-plate-label">仅你可见 · 本局绝密身份</span>
+          <div id="intro-role-emblem" class="role-team-emblem">正牌特工</div>
+          <p id="intro-role-mission" class="role-mission-text">击退机械怪潮，护送 4 颗能量核心给反应堆充能 100% 撤离，或开会放逐全部黑心内鬼！</p>
+        </div>
+
+        <div id="intro-extra-note" class="sticky-quest-note">
+          <span class="sticky-pin" aria-hidden="true"></span>
+          <div class="sticky-header">
+            <span id="intro-note-head">行动锦囊</span>
+            <strong class="sticky-reward">TIP</strong>
+          </div>
+          <p id="intro-note-body" class="sticky-desc">扛着能量核心时无法开枪！快喊队友开枪掩护，倒地后队友贴近 1.8 秒即可拉起。</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 弹簧弹飞放逐结果过场 -->
+    <div id="overlay-ejection" class="stage-overlay hidden">
+      <div class="ejection-card toy-card">
+        <div class="ejection-spring-badge">SPRING EJECTION!</div>
+        <div id="ej-avatar" class="ejection-avatar"></div>
+        <h2 id="ej-headline">某人被巨型弹簧弹飞出了工坊！</h2>
+        <p id="ej-reveal" class="ejection-reveal">TA 竟然是【黑心内鬼】！</p>
+        <div id="ej-tally" class="ejection-tally"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 4. 紧急对质会议与投票放逐 ==================== -->
+  <section id="screen-meeting" class="screen">
+    <div class="meeting-shell">
+      <header class="vote-board-header toy-card">
+        <div class="vote-head-left">
+          <span class="stamp-tag red">EMERGENCY MEETING</span>
+          <h2 id="meeting-title">紧急对质会议！谁是黑心内鬼？</h2>
+          <p id="meeting-subtitle">先点选嫌疑人头像，再一键快捷指控或直接投票将其用大弹簧弹飞！</p>
+        </div>
+        <div class="vote-head-right">
+          <div class="vote-clock"><strong id="meeting-timer">28</strong><span>SEC</span></div>
+          <div id="meeting-vote-progress" class="vote-clue-pill">已投票 0 / 4</div>
+        </div>
+      </header>
+
+      <div class="meeting-main-grid">
+        <!-- 左侧：嫌疑人拍立得投票板 -->
+        <div class="panel toy-card meeting-suspects-panel">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-dot yellow"></span>
+              <h3>点击选择怀疑对象</h3>
+            </div>
+            <button id="btn-vote-skip" class="btn btn-dark btn-xs" type="button">跳过本轮投票</button>
+          </div>
+          <div id="meeting-candidates-grid" class="polaroid-grid"></div>
+          <div class="meeting-vote-actions">
+            <button id="btn-confirm-vote" class="btn btn-coral btn-lg btn-block" type="button" disabled>
+              请先点击上方头像选择要弹飞的嫌疑人
+            </button>
+          </div>
+        </div>
+
+        <!-- 右侧：实时辩论聊天流 + 手机免打字快捷甩锅条 -->
+        <div class="panel toy-card meeting-chat-panel">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-dot cyan"></span>
+              <h3>全员甩锅对质频道</h3>
+            </div>
+          </div>
+          <div id="meeting-chat-log" class="meeting-chat-log"></div>
+          <div id="meeting-quick-phrases" class="meeting-quick-phrases"></div>
+          <div class="meeting-input-row">
+            <input id="meeting-chat-input" type="text" maxlength="60" placeholder="输入你的推理或甩锅发言..." autocomplete="off" />
+            <button id="btn-send-mchat" class="btn btn-yellow btn-sm" type="button">发送</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 5. 终局真相大白与颁奖盛典 ==================== -->
+  <section id="screen-final" class="screen">
+    <div class="final-shell">
+      <header class="final-celebration-banner">
+        <span class="victory-ribbon">WORKSHOP ESCAPE · 真相大白</span>
+        <h2 id="final-winner-banner" class="final-winner-title">正牌特工队 获胜！</h2>
+        <p id="final-win-reason" class="final-rule-note">反应堆充能 100%，特工小队乘逃生舱成功撤离！</p>
+      </header>
+
+      <div class="awards-section">
+        <div class="section-tape">本局荣耀漫画勋章</div>
+        <div id="final-awards-grid" class="sticker-awards-grid"></div>
+      </div>
+
+      <div class="panel toy-card final-scoreboard-panel">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <span class="panel-dot yellow"></span>
+            <h3>全员真实身份与高光战绩</h3>
+          </div>
+          <span id="final-reactor-badge" class="pattern-badge">反应堆 100%</span>
+        </div>
+        <div id="final-players-table" class="final-players-table"></div>
+      </div>
+
+      <footer class="final-footer">
+        <button id="btn-play-again" class="btn btn-yellow btn-lg" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          <span>再来一局（重新分配内鬼）</span>
+        </button>
+        <button id="btn-back-lobby" class="btn btn-dark btn-lg" type="button">
+          <span>返回备战大厅</span>
+        </button>
+      </footer>
+    </div>
+  </section>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="client.js"></script>
+</body>
+</html>
