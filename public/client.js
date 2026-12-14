@@ -319,7 +319,7 @@
 
   function updateMuteButtons() {
     const muted = sfx.muted;
-    $('btn-mute-lobby').textContent = muted ? '🔇 已静音' : '🔊 音效开';
+    $('btn-mute-lobby').textContent = muted ? '音效: 关' : '音效: 开';
     $('btn-mute-game').textContent = muted ? '🔇' : '🔊';
   }
 
@@ -419,10 +419,10 @@
       if (p) {
         card.className = 'seat-card' + (p.id === appState.playerId ? ' is-self' : '');
         const tags = [];
-        if (p.isHost) tags.push('👑 房主');
-        if (p.id === appState.playerId) tags.push('我');
-        if (p.isAI) tags.push('🤖 调试AI');
-        if (!p.connected) tags.push('⚡ 重连中...');
+        if (p.isHost) tags.push('房主');
+        if (p.id === appState.playerId) tags.push('本机');
+        if (p.isAI) tags.push('AI 队友');
+        if (!p.connected) tags.push('重连中...');
         card.innerHTML = `
           <div class="seat-avatar" style="background:${p.avatarColor}"></div>
           <div class="seat-info">
@@ -501,10 +501,12 @@
     const startBtn = $('btn-start-game');
     if (isHost) {
       startBtn.disabled = !data.canStart;
-      startBtn.textContent = data.canStart ? '🚀 开始游戏' : '⏳ 等待满足开局条件';
+      startBtn.innerHTML = data.canStart
+        ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg><span>准备发车 · 开始游戏</span>'
+        : '<span>等待满足开局条件</span>';
     } else {
       startBtn.disabled = true;
-      startBtn.textContent = '⏳ 等待房主开始游戏...';
+      startBtn.textContent = '等待房主开始游戏...';
     }
   }
 
@@ -524,11 +526,11 @@
     if (sideQuest) {
       $('hud-quest-desc').textContent = sideQuest.desc;
       if (sideQuest.completed) {
-        $('hud-quest-status').textContent = '✅ 已完成';
-        $('hud-quest-status').style.color = '#4ade80';
+        $('hud-quest-status').textContent = '已完成';
+        $('hud-quest-status').style.color = '#15803d';
       } else {
         $('hud-quest-status').textContent = `${sideQuest.progress || 0}/${sideQuest.target}`;
-        $('hud-quest-status').style.color = '#fde047';
+        $('hud-quest-status').style.color = '#b45309';
       }
     }
   }
@@ -548,17 +550,17 @@
     $('event-banner').classList.add('hidden');
 
     const lv = payload.levelMeta;
-    $('intro-level-tag').textContent = `第 ${lv.number} / 3 关`;
+    $('intro-level-tag').textContent = `STAGE ${lv.number} / 3`;
     $('intro-level-name').textContent = `《${lv.name}》`;
     $('intro-level-sub').textContent = lv.subtitle;
 
     const pill = $('intro-team-pill');
-    pill.textContent = `你的秘密阵营：${payload.myTeam.name}`;
+    pill.textContent = payload.myTeam.name;
     pill.style.borderColor = payload.myTeam.color;
-    pill.style.color = payload.myTeam.color;
-    pill.style.background = `${payload.myTeam.color}22`;
+    pill.style.color = '#ffffff';
+    pill.style.background = payload.myTeam.color;
 
-    $('intro-pattern-line').innerHTML = `本局人数格局：<strong>${payload.patternText}</strong>（己方人数未知，谨防表面队友！）`;
+    $('intro-pattern-line').innerHTML = `本局格局：<strong>${payload.patternText}</strong>（己方人数未知）`;
 
     if (payload.mySideQuest) {
       $('intro-quest-title').textContent = payload.mySideQuest.title;
@@ -567,7 +569,7 @@
 
     $('intro-timer').textContent = Math.ceil(payload.stateTimer || 5);
     $('hud-level-title').textContent = `第 ${lv.number}/3 关 · ${lv.name}`;
-    $('hud-my-score').textContent = `⭐ ${payload.myScore} 分`;
+    $('hud-my-score').textContent = `${payload.myScore} 分`;
     applyPrivateIdentityHUD(payload.myTeam, payload.patternText, payload.mySideQuest);
   }
 
@@ -579,13 +581,13 @@
     const sum = payload.roundSummary;
     const banner = $('rr-status-banner');
     if (sum.wipedOut) {
-      banner.className = 'rr-status-banner wipe';
-      banner.textContent = '💥 协作失败团灭！全员本关得分清零！';
-      $('rr-status-desc').textContent = `仅 ${sum.escapedCount}/${sum.totalPlayers} 人进门（至少需 ${sum.requiredEscapes} 人过关）`;
+      banner.className = 'rr-stamp wipe';
+      banner.textContent = 'WIPEOUT · 协作失败团灭';
+      $('rr-status-desc').textContent = `仅 ${sum.escapedCount}/${sum.totalPlayers} 人进门（要求至少 ${sum.requiredEscapes} 人），全员本关得分清零`;
       sfx.play('fall');
     } else {
-      banner.className = 'rr-status-banner ok';
-      banner.textContent = `✅ 第 ${sum.levelNumber} 关协作达标！`;
+      banner.className = 'rr-stamp ok';
+      banner.textContent = `STAGE ${sum.levelNumber} CLEAR · 协作达标`;
       $('rr-status-desc').textContent = `成功进门 ${sum.escapedCount}/${sum.totalPlayers} 人（达标线 ${sum.requiredEscapes} 人），本关得分已入账`;
       sfx.play('doorUnlock');
     }
@@ -596,15 +598,15 @@
       const row = document.createElement('div');
       row.className = 'rr-row';
       const deltaStr = p.finalRoundDelta >= 0 ? `+${p.finalRoundDelta}` : `${p.finalRoundDelta}`;
-      const statusTag = p.escaped ? '🚪已过关' : '💀未进门';
+      const statusTag = p.escaped ? '已过关' : '未进门';
       row.innerHTML = `
         <div class="rr-row-left">
           <span class="rr-dot" style="background:${p.avatarColor}"></span>
           <strong class="p-name"></strong>
-          <small style="color:#94a3b8">${statusTag}</small>
+          <small style="color:${p.escaped ? '#4ade80' : '#f87171'};font-weight:800">${statusTag}</small>
         </div>
         <div>
-          <span style="color:${sum.wipedOut ? '#f87171' : '#4ade80'};margin-right:10px;font-weight:700">本关 ${deltaStr}</span>
+          <span style="color:${sum.wipedOut ? '#ff5c77' : '#2ee59d'};margin-right:10px;font-weight:900">本关 ${deltaStr}</span>
           <strong>总分 ${p.totalScore}</strong>
         </div>
       `;
@@ -615,8 +617,8 @@
     const q = payload.mySideQuest;
     if (q) {
       $('rr-my-quest-summary').textContent = q.completed
-        ? `🎯 你的秘密副任务【${q.title}】：✅ 已完成 (+${q.reward}分${sum.wipedOut ? '，但因团灭一并清零' : ''})`
-        : `🎯 你的秘密副任务【${q.title}】：❌ 未达成`;
+        ? `本关秘密副任务【${q.title}】：已达成 (+${q.reward}分${sum.wipedOut ? '，因团灭一并清零' : ''})`
+        : `本关秘密副任务【${q.title}】：未达成`;
     }
     $('rr-timer').textContent = Math.ceil(payload.stateTimer || 6);
   }
@@ -627,11 +629,11 @@
     const doorEl = $('hud-door-status');
     if (snap.doorUnlocked) {
       doorEl.className = 'hud-pill unlocked';
-      doorEl.textContent = '🔓 大门已开启';
+      doorEl.textContent = '大门已开启';
     } else {
       const pct = Math.round((snap.doorProgress || 0) * 100);
       doorEl.className = 'hud-pill locked';
-      doorEl.textContent = pct > 0 ? `🔒 解锁中 ${pct}%` : '🔒 大门未开 (踩A+B)';
+      doorEl.textContent = pct > 0 ? `解锁中 ${pct}%` : '大门未开 (踩A+B)';
     }
 
     const timerEl = $('hud-timer');
@@ -639,7 +641,7 @@
     timerEl.classList.toggle('urgent', snap.timeLeft <= 10);
 
     $('hud-escape-progress').textContent = `进门 ${snap.escapedCount}/${snap.totalPlayers} (需≥${snap.requiredEscapes}人)`;
-    $('hud-my-score').textContent = `⭐ ${snap.self.score} 分`;
+    $('hud-my-score').textContent = `${snap.self.score} 分`;
 
     applyPrivateIdentityHUD(snap.self.myTeam, snap.self.patternText, snap.self.sideQuest);
 
@@ -727,16 +729,16 @@
     for (const c of appState.voteCandidates) {
       const selected = !appState.voteLoneWolf && appState.voteSelected.has(c.id);
       const card = document.createElement('div');
-      card.className = 'vote-card' + (selected ? ' selected' : '');
+      card.className = 'polaroid-card' + (selected ? ' selected' : '');
       card.innerHTML = `
-        <div class="seat-avatar" style="background:${c.avatarColor}"></div>
-        <div class="seat-info">
-          <span class="seat-name"></span>
-          <span class="seat-tags">闯关累计 ${c.score} 分</span>
+        <span class="polaroid-stamp">是队友</span>
+        <div class="polaroid-photo">
+          <div class="seat-avatar" style="background:${c.avatarColor}"></div>
         </div>
-        <div class="vote-check">${selected ? '✓' : ''}</div>
+        <div class="polaroid-name"></div>
+        <div class="polaroid-score">累计 ${c.score} 分</div>
       `;
-      card.querySelector('.seat-name').textContent = c.name;
+      card.querySelector('.polaroid-name').textContent = c.name;
       card.addEventListener('click', () => {
         if (appState.voteSubmitted) return;
         appState.voteLoneWolf = false;
@@ -756,13 +758,20 @@
     const subBtn = $('btn-submit-vote');
     if (appState.voteSubmitted) {
       subBtn.disabled = true;
-      subBtn.textContent = '🔒 已锁定认亲名单，等待其他人...';
+      subBtn.textContent = '已锁定 · 等待其他人...';
     } else {
       const hasChoice = appState.voteLoneWolf || appState.voteSelected.size > 0;
       subBtn.disabled = !hasChoice;
-      subBtn.textContent = hasChoice ? '✅ 确认提交认亲名单' : '请勾选队友 或 选择“我是独狼”';
+      subBtn.textContent = hasChoice ? '确认锁定认亲名单' : '请勾选队友 或 选“我是独狼”';
     }
   }
+
+  const AWARD_SVGS = {
+    BEST_MOLE: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/></svg>',
+    OSCAR_ACTOR: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 0 0 5 0"/></svg>',
+    TRAP_MASTER: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15 10 22 10 16 14 18 22 12 17 6 22 8 14 2 10 9 10"/></svg>',
+    COIN_KING: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h6M9 14h6"/></svg>'
+  };
 
   function renderFinalResult(data) {
     showScreen('final');
@@ -772,39 +781,45 @@
 
     const winners = sum.teamRankings.filter(t => t.isWinner);
     const winNames = winners.map(w => w.name).join(' & ');
-    $('final-winner-banner').textContent = `🏆 ${winNames} 夺得最终胜利！（人均 ${winners[0].avgScore} 分）`;
+    $('final-winner-banner').textContent = `${winNames} 夺得最终冠军！`;
     sfx.play('doorUnlock');
 
-    // 1. 阵营人均分排行
+    // 1. 阵营领奖台对比卡片
     const teamsRow = $('final-teams-row');
     teamsRow.innerHTML = '';
     for (const t of sum.teamRankings) {
       const card = document.createElement('div');
       card.className = 'team-result-card' + (t.isWinner ? ' winner' : '');
-      card.style.borderColor = t.isWinner ? '#facc15' : t.color;
+      const subColor = t.isWinner ? '#57534e' : '#94a3b8';
+      const titleColor = t.isWinner ? '#0f1326' : t.color;
       card.innerHTML = `
         <div>
-          <strong style="color:${t.color};font-size:16px">${t.isWinner ? '👑 ' : ''}${t.name}</strong>
-          <div style="font-size:12px;color:#94a3b8;margin-top:4px">
-            人数：${t.memberCount} 人 · 阵营总分：${t.totalScore} 分
+          ${t.isWinner ? '<span class="team-winner-crown">CHAMPION · 冠军</span><br/>' : ''}
+          <strong style="color:${titleColor};font-size:18px;font-weight:900">${t.name}</strong>
+          <div style="font-size:12px;color:${subColor};font-weight:700;margin-top:4px">
+            ${t.memberCount} 人 · 总分 ${t.totalScore} 分
           </div>
         </div>
         <div style="text-align:right">
-          <div style="font-size:11px;color:#cbd5e1">阵营人均分</div>
+          <div style="font-size:11px;font-weight:800;color:${subColor}">阵营人均分</div>
           <div class="team-avg-num" style="color:${t.color}">${t.avgScore}</div>
         </div>
       `;
       teamsRow.appendChild(card);
     }
 
-    // 2. 四大趣味称号
+    // 2. 四张彩色漫画贴纸荣誉勋章
     const awardsGrid = $('final-awards-grid');
     awardsGrid.innerHTML = '';
-    for (const aw of sum.awards) {
+    sum.awards.forEach((aw, idx) => {
       const card = document.createElement('div');
-      card.className = 'award-card';
+      card.className = `award-card st-${idx % 4}`;
+      const ico = AWARD_SVGS[aw.id] || '';
       card.innerHTML = `
-        <span class="award-title">${aw.icon} ${aw.title}</span>
+        <div class="award-head">
+          <span class="award-title">${aw.title}</span>
+          <span class="award-badge-ico">${ico}</span>
+        </div>
         <div class="award-winner">
           <span class="rr-dot" style="background:${aw.avatarColor}"></span>
           <span class="aw-name"></span>
@@ -813,7 +828,7 @@
       `;
       card.querySelector('.aw-name').textContent = aw.playerName;
       awardsGrid.appendChild(card);
-    }
+    });
 
     // 3. 全员真实阵营与得分明细
     const table = $('final-players-table');
@@ -821,32 +836,32 @@
     const nameById = new Map(sum.players.map(p => [p.id, p.name]));
 
     for (const p of sum.players) {
-      let voteDesc = '未投票';
+      let voteDesc = '未提交投票';
       if (p.vote.submitted) {
         if (p.vote.isLoneWolf) {
-          voteDesc = '指认：🐺独狼';
+          voteDesc = '自认独狼';
         } else if (p.vote.selectedIds.length > 0) {
-          voteDesc = '指认：' + p.vote.selectedIds.map(id => nameById.get(id) || id).join('、');
+          voteDesc = '指认队友：' + p.vote.selectedIds.map(id => nameById.get(id) || id).join('、');
         }
       }
       const row = document.createElement('div');
       row.className = 'final-p-row';
       row.innerHTML = `
-        <div style="display:flex;align-items:center;gap:8px;min-width:0">
+        <div style="display:flex;align-items:center;gap:9px;min-width:0">
           <span class="rr-dot" style="background:${p.avatarColor};flex-shrink:0"></span>
           <div style="min-width:0">
             <div>
               <strong class="fp-name"></strong>
               <span class="final-team-tag" style="color:${p.teamColor};margin-left:6px">${p.teamName}</span>
             </div>
-            <div class="fp-vote" style="font-size:11px;color:#94a3b8"></div>
+            <div class="fp-vote" style="font-size:11.5px;color:#94a3b8;font-weight:700;margin-top:2px"></div>
           </div>
         </div>
         <div style="text-align:right;white-space:nowrap">
-          <div style="font-size:11px;color:${p.voteCorrect ? '#4ade80' : '#94a3b8'}">
-            闯关 ${p.gameScore} ${p.voteCorrect ? '+ 认亲 40' : '+ 认亲 0'}
+          <div style="font-size:11px;color:#cbd5e1;font-weight:700">
+            闯关 ${p.gameScore}${p.voteCorrect ? '<span class="bonus-chip">+40 认亲</span>' : ''}
           </div>
-          <strong style="font-size:15px;color:#facc15">${p.finalScore} 分</strong>
+          <strong style="font-size:16px;color:#ffd43b">${p.finalScore} 分</strong>
         </div>
       `;
       row.querySelector('.fp-name').textContent = p.name + (p.id === appState.playerId ? ' (你)' : '');
@@ -860,7 +875,9 @@
     // 5. 按钮权限
     $('btn-play-again').disabled = !isHost;
     $('btn-back-lobby').disabled = !isHost;
-    $('btn-play-again').textContent = isHost ? '🔄 再来一局（重新随机阵营）' : '⏳ 等待房主开启下一局';
+    $('btn-play-again').innerHTML = isHost
+      ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>再来一局（重新洗牌阵营）</span>'
+      : '<span>等待房主开启下一局...</span>';
   }
 
   function drawVoteGraph(players) {
@@ -2348,6 +2365,21 @@
   });
 
   // ======================== 11. 按钮与表单事件绑定 ========================
+  // 首页「玩法图鉴」弹窗开关
+  const guideOverlay = $('overlay-guide');
+  if ($('btn-open-guide') && guideOverlay) {
+    $('btn-open-guide').addEventListener('click', () => {
+      sfx.ensure();
+      guideOverlay.classList.remove('hidden');
+    });
+    $('btn-close-guide').addEventListener('click', () => {
+      guideOverlay.classList.add('hidden');
+    });
+    guideOverlay.addEventListener('click', (e) => {
+      if (e.target === guideOverlay) guideOverlay.classList.add('hidden');
+    });
+  }
+
   $('dismiss-orient-btn').addEventListener('click', () => {
     $('orientation-tip').classList.add('dismissed');
     setTimeout(resizeCanvas, 60);
