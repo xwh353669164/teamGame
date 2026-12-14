@@ -159,7 +159,15 @@
   const sfx = new SoundEngine();
 
   // ======================== 2. 客户端全局状态 ========================
-  const socket = io({ autoConnect: true });
+  // 优先直连 WebSocket，避免跨国弱网下被 HTTP Long-Polling 拖慢卡顿
+  const socket = io({
+    autoConnect: true,
+    transports: ['websocket', 'polling'],
+    upgrade: true
+  });
+
+  const BASE_SPEED = 180;
+  const CROWN_SPEED_MULT = 0.8;
 
   const appState = {
     screen: 'entry',
@@ -169,11 +177,13 @@
     hostId: '',
     lobbyData: null,
 
-    // 当前关卡静态地形元数据
+    // 当前关卡静态地形元数据与离屏缓存
     levelMeta: null,
+    staticMapCanvas: null,
+    staticMapKey: '',
     // 最新收到的 PLAYING 状态快照
     snapshot: null,
-    // 客户端平滑插值字典: playerId -> { rx, ry, rAngle }
+    // 客户端平滑插值与预测字典: playerId -> { rx, ry, rAngle }
     renderPlayers: new Map(),
 
     // 视觉特效池
@@ -182,14 +192,21 @@
     particles: [],   // { x, y, vx, vy, color, size, age, maxAge }
     seenBannerId: null,
 
-    // 输入状态
+    // 输入状态（供客户端 0 延迟移动预测与服务端同步共用）
     keys: new Set(),
     joyActive: false,
     joyPointerId: null,
     joyDx: 0,
     joyDy: 0,
+    curInputX: 0,
+    curInputY: 0,
     lastSentDx: 0,
     lastSentDy: 0,
+
+    // 手机竖屏自动 90° 满屏横屏旋转状态
+    isRotatedLandscape: false,
+    autoLandscapeDisabled: false,
+    pingMs: 0,
 
     // 终局投票选择
     voteCandidates: [],
@@ -212,12 +229,32 @@
   const canvas = $('game-canvas');
   const ctx = canvas.getContext('2d');
 
-  // ======================== 4. 界面辅助函数 ========================
+  // ======================== 4. 界面辅助与手机自动真横屏管理 ========================
+  function syncMobileOrientationMode() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const isPortraitPhone = vw <= 900 && vh > vw;
+    const shouldRotate = appState.screen === 'game' && isPortraitPhone && !appState.autoLandscapeDisabled;
+
+    appState.isRotatedLandscape = shouldRotate;
+    document.body.classList.toggle('mobile-auto-landscape', shouldRotate);
+
+    const fsBtn = $('btn-fullscreen-land');
+    if (fsBtn) {
+      if (isPortraitPhone) {
+        fsBtn.textContent = shouldRotate ? '🔄 竖屏' : '🔄 横屏';
+      } else {
+        fsBtn.textContent = document.fullscreenElement ? '⛶ 退出' : '⛶ 全屏';
+      }
+    }
+  }
+
   function showScreen(name) {
     appState.screen = name;
     for (const [k, el] of Object.entries(screens)) {
       el.classList.toggle('active', k === name);
     }
+    syncMobileOrientationMode();
     if (name === 'game') {
       requestAnimationFrame(resizeCanvas);
     }
@@ -267,38 +304,42 @@
     return val;
   }
 
-  // ======================== 5. 画布等比缩放（零遮挡适配手机横屏与电脑） ========================
+  // ======================== 5. 画布等比缩放（零遮挡适配物理横屏、自动旋转横屏与电脑） ========================
   function resizeCanvas() {
+    syncMobileOrientationMode();
     if (appState.screen !== 'game') return;
     const stage = document.querySelector('.game-stage-area');
     if (!stage) return;
 
-    const rect = stage.getBoundingClientRect();
+    // 关键：使用 clientWidth / clientHeight 读取未受 CSS rotate(90deg) 影响的局部逻辑宽高
+    const stageW = stage.clientWidth;
+    const stageH = stage.clientHeight;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const isPortraitMobile = vw <= 640 && vh > vw;
-    const isLandscapeCompact = vh <= 500 && vw > vh;
+    const rotated = appState.isRotatedLandscape;
+    const isPortraitMobile = !rotated && vw <= 640 && vh > vw;
+    const isLandscapeCompact = rotated || (vh <= 500 && vw > vh);
     const isTouchVisible = getComputedStyle($('touch-controls')).display !== 'none';
 
-    let availW = rect.width - 16;
-    let availH = rect.height - 16;
+    let availW = stageW - 16;
+    let availH = stageH - 16;
 
     if (isPortraitMobile) {
-      // 竖屏下顶部已静态流式展示私密卡片，底部留出虚拟摇杆区 138px
+      // 仅在用户主动切回竖屏模式时使用上下排布
       const cardH = $('private-hud-card').offsetHeight || 86;
       const emoteH = $('emote-bar').offsetHeight || 38;
-      availH = rect.height - cardH - emoteH - (isTouchVisible ? 140 : 24);
-      availW = rect.width - 12;
+      availH = stageH - cardH - emoteH - (isTouchVisible ? 140 : 24);
+      availW = stageW - 12;
     } else if (isLandscapeCompact) {
-      // 手机横屏 (如 844x390)：左右两侧留出安全侧翼(各164px)放私密卡、摇杆与技能按钮，确保与画布零重叠
-      availW = Math.max(260, rect.width - 332);
-      availH = Math.max(180, rect.height - 10);
+      // 手机真横屏 / 自动90°横屏 (如 844x390)：左右两侧留出安全侧翼放私密卡、摇杆与技能按钮，确保零重叠
+      availW = Math.max(240, stageW - 332);
+      availH = Math.max(160, stageH - 10);
     } else {
-      // 桌面与平板横屏：为左侧私密卡和右侧表情留出舒适余量
-      if (rect.width > 920) {
-        availW = rect.width - 430;
+      // 桌面与平板横屏
+      if (stageW > 920) {
+        availW = stageW - 430;
       } else if (isTouchVisible) {
-        availW = Math.max(300, rect.width - 310);
+        availW = Math.max(300, stageW - 310);
       }
     }
 
@@ -935,18 +976,19 @@
     requestAnimationFrame(renderFrame);
   }
 
-  function drawGameWorld(dt, timeSec) {
-    const meta = appState.levelMeta;
-    const snap = appState.snapshot;
+  /**
+   * 预渲染静态地形层到离屏 Canvas，60fps 主循环单次 drawImage 贴图，大幅降低手机端渲染耗时
+   */
+  function ensureStaticMapCache(meta) {
+    const key = `${meta.index}_${meta.number}`;
+    if (appState.staticMapCanvas && appState.staticMapKey === key) {
+      return appState.staticMapCanvas;
+    }
+    const off = document.createElement('canvas');
+    off.width = LOGIC_W;
+    off.height = LOGIC_H;
+    const octx = off.getContext('2d');
     const grid = meta.grid;
-
-    ctx.clearRect(0, 0, LOGIC_W, LOGIC_H);
-
-    // 1. 绘制 20x14 网格地形与机关底座
-    const spikePhase = snap ? snap.spikePhase : 'SAFE';
-    const doorUnlocked = snap ? snap.doorUnlocked : false;
-    const plateAActive = snap ? snap.plateAActive : false;
-    const plateBActive = snap ? snap.plateBActive : false;
 
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
@@ -955,32 +997,100 @@
         const y = r * TILE;
 
         // 默认深色棋盘地板
-        ctx.fillStyle = (r + c) % 2 === 0 ? '#131c33' : '#16203a';
-        ctx.fillRect(x, y, TILE, TILE);
+        octx.fillStyle = (r + c) % 2 === 0 ? '#131c33' : '#16203a';
+        octx.fillRect(x, y, TILE, TILE);
 
         if (ch === '#') {
-          // 高对比立体倒角墙壁
-          ctx.fillStyle = '#283655';
-          ctx.fillRect(x, y, TILE, TILE);
-          ctx.fillStyle = '#384b73';
-          ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 8);
-          ctx.strokeStyle = '#0b1020';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
+          octx.fillStyle = '#283655';
+          octx.fillRect(x, y, TILE, TILE);
+          octx.fillStyle = '#384b73';
+          octx.fillRect(x + 2, y + 2, TILE - 4, TILE - 8);
+          octx.strokeStyle = '#0b1020';
+          octx.lineWidth = 1.5;
+          octx.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
         } else if (ch === 'S') {
-          // 出生安全区
-          ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
-          ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+          octx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+          octx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
         } else if (ch === 'P') {
-          // 深渊虚空陷阱
-          ctx.fillStyle = '#050711';
-          ctx.fillRect(x, y, TILE, TILE);
-          ctx.strokeStyle = 'rgba(139, 92, 246, 0.28)';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(x + 3, y + 3, TILE - 6, TILE - 6);
-          ctx.fillStyle = 'rgba(88, 28, 135, 0.22)';
-          ctx.fillRect(x + 8, y + 8, TILE - 16, TILE - 16);
-        } else if (ch === 'T') {
+          octx.fillStyle = '#050711';
+          octx.fillRect(x, y, TILE, TILE);
+          octx.strokeStyle = 'rgba(139, 92, 246, 0.28)';
+          octx.lineWidth = 1.5;
+          octx.strokeRect(x + 3, y + 3, TILE - 6, TILE - 6);
+          octx.fillStyle = 'rgba(88, 28, 135, 0.22)';
+          octx.fillRect(x + 8, y + 8, TILE - 16, TILE - 16);
+        } else if (ch === 'Z') {
+          octx.fillStyle = 'rgba(14, 165, 233, 0.11)';
+          octx.fillRect(x, y, TILE, TILE);
+        }
+      }
+    }
+
+    appState.staticMapCanvas = off;
+    appState.staticMapKey = key;
+    return off;
+  }
+
+  /**
+   * 与服务端完全一致的圆-矩形墙壁滑墙碰撞，用于本人 0 延迟客户端预测
+   */
+  function resolveLocalWallCollisions(pos, grid) {
+    const r = PLAYER_R;
+    const centerCol = Math.floor(pos.rx / TILE);
+    const centerRow = Math.floor(pos.ry / TILE);
+
+    for (let row = centerRow - 1; row <= centerRow + 1; row++) {
+      if (row < 0 || row >= ROWS) continue;
+      for (let col = centerCol - 1; col <= centerCol + 1; col++) {
+        if (col < 0 || col >= COLS) continue;
+        if (grid[row][col] !== '#') continue;
+
+        const rx = col * TILE;
+        const ry = row * TILE;
+        const closestX = pos.rx < rx ? rx : pos.rx > rx + TILE ? rx + TILE : pos.rx;
+        const closestY = pos.ry < ry ? ry : pos.ry > ry + TILE ? ry + TILE : pos.ry;
+        const dx = pos.rx - closestX;
+        const dy = pos.ry - closestY;
+        const distSq = dx * dx + dy * dy;
+
+        if (distSq < r * r && distSq > 1e-6) {
+          const dist = Math.sqrt(distSq);
+          const overlap = r - dist;
+          pos.rx += (dx / dist) * overlap;
+          pos.ry += (dy / dist) * overlap;
+        }
+      }
+    }
+
+    if (pos.rx < r) pos.rx = r;
+    if (pos.rx > LOGIC_W - r) pos.rx = LOGIC_W - r;
+    if (pos.ry < r) pos.ry = r;
+    if (pos.ry > LOGIC_H - r) pos.ry = LOGIC_H - r;
+  }
+
+  function drawGameWorld(dt, timeSec) {
+    const meta = appState.levelMeta;
+    const snap = appState.snapshot;
+    const grid = meta.grid;
+
+    // 1. 直接贴上离屏缓存的静态底图（地板、墙、深渊、出生区、扫描底色）
+    const staticBg = ensureStaticMapCache(meta);
+    ctx.drawImage(staticBg, 0, 0);
+
+    // 仅重绘动态变化机关格（定时尖刺 T、双人踏板 A/B、终点大门 G）
+    const spikePhase = snap ? snap.spikePhase : 'SAFE';
+    const doorUnlocked = snap ? snap.doorUnlocked : false;
+    const plateAActive = snap ? snap.plateAActive : false;
+    const plateBActive = snap ? snap.plateBActive : false;
+
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const ch = grid[r][c];
+        if (ch !== 'T' && ch !== 'A' && ch !== 'B' && ch !== 'G') continue;
+        const x = c * TILE;
+        const y = r * TILE;
+
+        if (ch === 'T') {
           // 定时尖刺 (SAFE 灰孔 -> WARN 黄闪 -> ACTIVE 红刺)
           ctx.fillStyle = '#1b243b';
           ctx.fillRect(x + 3, y + 3, TILE - 6, TILE - 6);
@@ -1277,8 +1387,9 @@
       ctx.restore();
     }
 
-    // 6. 平滑插值并绘制所有玩家角色（几何萌系圆球 + 灵动眼睛 + 烟雾匿名处理）
-    const lerpK = 1 - Math.exp(-22 * dt);
+    // 6. 客户端 0 延迟移动预测（本人）+ 平滑插值（他人）并绘制角色
+    const remoteLerpK = 1 - Math.exp(-18 * dt);
+    const kbLerpK = 1 - Math.exp(-26 * dt);
     const activeIds = new Set();
 
     for (const p of snap.players) {
@@ -1287,14 +1398,45 @@
       if (!rp) {
         rp = { rx: p.x, ry: p.y, rAngle: p.facingAngle };
         appState.renderPlayers.set(p.id, rp);
+      } else if (p.isSelf && !p.escaped && !p.respawning && !p.knockback) {
+        // 本人角色：本地立即预测位移与滑墙，消除跨国延迟带来的粘滞感
+        const ix = appState.curInputX;
+        const iy = appState.curInputY;
+        const inputMag = Math.hypot(ix, iy);
+        if (inputMag > 0.01) {
+          const speed = p.hasCrown ? BASE_SPEED * CROWN_SPEED_MULT : BASE_SPEED;
+          rp.rx += ix * speed * dt;
+          rp.ry += iy * speed * dt;
+          rp.rAngle = Math.atan2(iy, ix);
+          resolveLocalWallCollisions(rp, grid);
+        } else {
+          rp.rAngle = p.facingAngle;
+        }
+
+        // 与服务端权威坐标柔和纠偏（移动中允许正常 RTT 超前量，停止或偏差过大时平滑收敛）
+        const err = Math.hypot(p.x - rp.rx, p.y - rp.ry);
+        if (err > 95) {
+          rp.rx = p.x;
+          rp.ry = p.y;
+        } else if (inputMag <= 0.01) {
+          const settleK = 1 - Math.exp(-14 * dt);
+          rp.rx += (p.x - rp.rx) * settleK;
+          rp.ry += (p.y - rp.ry) * settleK;
+        } else if (err > 18) {
+          const softK = 1 - Math.exp(-4.5 * dt);
+          rp.rx += (p.x - rp.rx) * softK;
+          rp.ry += (p.y - rp.ry) * softK;
+        }
       } else {
+        // 其他玩家或本人被击退时：顺滑插值跟随服务端权威位置
         const jump = Math.hypot(p.x - rp.rx, p.y - rp.ry);
+        const k = p.knockback ? kbLerpK : remoteLerpK;
         if (jump > 110) {
           rp.rx = p.x;
           rp.ry = p.y;
         } else {
-          rp.rx += (p.x - rp.rx) * lerpK;
-          rp.ry += (p.y - rp.ry) * lerpK;
+          rp.rx += (p.x - rp.rx) * k;
+          rp.ry += (p.y - rp.ry) * k;
         }
         rp.rAngle = p.facingAngle;
       }
@@ -1511,6 +1653,9 @@
       }
     }
 
+    appState.curInputX = dx;
+    appState.curInputY = dy;
+
     if (Math.abs(dx - appState.lastSentDx) > 0.01 || Math.abs(dy - appState.lastSentDy) > 0.01) {
       appState.lastSentDx = dx;
       appState.lastSentDy = dy;
@@ -1562,8 +1707,16 @@
     const cy = rect.top + rect.height / 2;
     const maxR = rect.width * 0.36;
 
-    let dx = clientX - cx;
-    let dy = clientY - cy;
+    // 当手机处于竖屏自动 90° 顺时针横屏旋转模式时，将屏幕触摸偏移精准映射回横屏局部坐标系
+    let dx;
+    let dy;
+    if (appState.isRotatedLandscape) {
+      dx = clientY - cy;
+      dy = -(clientX - cx);
+    } else {
+      dx = clientX - cx;
+      dy = clientY - cy;
+    }
     const dist = Math.hypot(dx, dy);
 
     let clampedX = dx;
@@ -1658,6 +1811,61 @@
     $('orientation-tip').classList.add('dismissed');
     setTimeout(resizeCanvas, 60);
   });
+
+  // 顶部栏一键全屏/横竖屏切换按钮（Android 支持原生全屏锁横屏，iOS/微信支持 90° 旋转横屏自由切换）
+  const fsLandBtn = $('btn-fullscreen-land');
+  if (fsLandBtn) {
+    fsLandBtn.addEventListener('click', async () => {
+      sfx.ensure();
+      const isPortraitPhone = window.innerWidth <= 900 && window.innerHeight > window.innerWidth;
+      if (isPortraitPhone) {
+        // 先尝试原生全屏 + 锁定物理横屏；不支持时在自动 90° 横屏与竖屏间切换
+        let lockedNative = false;
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          try {
+            await document.documentElement.requestFullscreen();
+            if (screen.orientation && screen.orientation.lock) {
+              await screen.orientation.lock('landscape');
+              lockedNative = true;
+            }
+          } catch (_) {
+            // iOS Safari / 微信浏览器不支持锁屏，优雅降级为 CSS 90° 横屏切换
+          }
+        }
+        if (!lockedNative) {
+          appState.autoLandscapeDisabled = !appState.autoLandscapeDisabled;
+          showToast(appState.autoLandscapeDisabled ? '已切回竖屏视图' : '已切换为满屏横屏模式（请横握手机）');
+        }
+        resizeCanvas();
+      } else {
+        try {
+          if (document.fullscreenElement) {
+            await document.exitFullscreen();
+          } else if (document.documentElement.requestFullscreen) {
+            await document.documentElement.requestFullscreen();
+          }
+        } catch (_) {}
+        setTimeout(resizeCanvas, 120);
+      }
+    });
+  }
+
+  // 实时网络延迟探测（每 3 秒测一次真实 RTT）
+  function measurePing() {
+    if (!socket.connected) return;
+    const sentAt = performance.now();
+    socket.emit('pingCheck', sentAt, () => {
+      const rtt = Math.max(1, Math.round(performance.now() - sentAt));
+      appState.pingMs = rtt;
+      const el = $('hud-ping');
+      if (el) {
+        el.textContent = `${rtt}ms`;
+        el.className = 'hud-ping ' + (rtt < 110 ? 'good' : rtt < 230 ? 'warn' : 'bad');
+      }
+    });
+  }
+  setInterval(measurePing, 3000);
+  socket.on('connect', () => setTimeout(measurePing, 300));
 
   document.querySelectorAll('.btn-mute-toggle').forEach(btn => {
     btn.addEventListener('click', () => {

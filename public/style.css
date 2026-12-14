@@ -723,6 +723,21 @@ input[type="text"]:focus {
   white-space: nowrap;
 }
 
+.hud-ping {
+  font-family: "Consolas", monospace;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #94a3b8;
+  white-space: nowrap;
+}
+.hud-ping.good { color: #4ade80; border-color: rgba(74, 222, 128, 0.45); }
+.hud-ping.warn { color: #facc15; border-color: rgba(250, 204, 21, 0.45); }
+.hud-ping.bad  { color: #f87171; border-color: rgba(248, 113, 113, 0.5); }
+
 /* 游戏画布与左右侧翼容器 */
 .game-stage-area {
   position: relative;
@@ -1180,15 +1195,15 @@ body.force-touch .touch-controls {
   .btn-sub-text { font-size: 9.5px; }
 }
 
-/* 手机竖屏下游戏舞台自适应上下排布防遮挡 */
+/* 手机竖屏下若用户手动关闭自动旋转时，保留竖屏上下排布兜底 */
 @media (max-width: 640px) and (orientation: portrait) {
-  .game-stage-area {
+  body:not(.mobile-auto-landscape) .game-stage-area {
     flex-direction: column;
     justify-content: flex-start;
     gap: 8px;
     padding-top: 6px;
   }
-  .private-hud-card {
+  body:not(.mobile-auto-landscape) .private-hud-card {
     position: static;
     width: 100%;
     flex-direction: row;
@@ -1196,14 +1211,118 @@ body.force-touch .touch-controls {
     align-items: center;
     padding: 6px 8px;
   }
-  .team-secret-badge { flex: 1; min-width: 135px; }
-  .quest-box { flex: 1.4; min-width: 170px; }
-  .item-box { width: 100%; }
-  .emote-bar {
+  body:not(.mobile-auto-landscape) .team-secret-badge { flex: 1; min-width: 135px; }
+  body:not(.mobile-auto-landscape) .quest-box { flex: 1.4; min-width: 170px; }
+  body:not(.mobile-auto-landscape) .item-box { width: 100%; }
+  body:not(.mobile-auto-landscape) .emote-bar {
     position: static;
     justify-content: center;
   }
 }
+
+/* ==================== 手机竖屏进局自动 90° 满屏真横屏模式 ==================== */
+body.mobile-auto-landscape .orientation-tip {
+  display: none !important;
+}
+
+body.mobile-auto-landscape #screen-game {
+  position: fixed;
+  top: 0;
+  left: 100vw;
+  width: 100vh;
+  width: 100dvh;
+  height: 100vw;
+  height: 100dvw;
+  transform: rotate(90deg);
+  transform-origin: 0 0;
+  overflow: hidden;
+  z-index: 30;
+}
+
+body.mobile-auto-landscape .touch-controls {
+  display: block;
+}
+body.mobile-auto-landscape .pc-controls-hint {
+  display: none;
+}
+
+body.mobile-auto-landscape .game-hud-topbar {
+  height: 34px;
+  padding: 0 10px;
+}
+body.mobile-auto-landscape .hud-level { font-size: 12.5px; }
+body.mobile-auto-landscape .hud-pill { font-size: 11px; padding: 2px 7px; }
+body.mobile-auto-landscape .hud-timer { font-size: 15px; }
+body.mobile-auto-landscape .hud-score { font-size: 12px; padding: 2px 8px; }
+
+body.mobile-auto-landscape .game-stage-area {
+  padding: 4px;
+}
+
+body.mobile-auto-landscape .private-hud-card {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  width: 154px;
+  padding: 6px 7px;
+  gap: 5px;
+  flex-direction: column;
+}
+body.mobile-auto-landscape .team-secret-badge { padding: 4px 6px; border-width: 1.5px; }
+body.mobile-auto-landscape .team-texts strong { font-size: 11.5px; }
+body.mobile-auto-landscape .team-texts small { font-size: 9.5px; }
+body.mobile-auto-landscape .quest-box { padding: 4px 6px; }
+body.mobile-auto-landscape .quest-head { font-size: 10px; }
+body.mobile-auto-landscape .quest-box p { font-size: 10px; line-height: 1.25; }
+body.mobile-auto-landscape .item-box { padding: 4px 6px; }
+body.mobile-auto-landscape .item-icon { font-size: 14px; }
+body.mobile-auto-landscape .item-texts strong { font-size: 10.5px; }
+body.mobile-auto-landscape .item-texts small { display: none; }
+
+body.mobile-auto-landscape .emote-bar {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  display: grid;
+  grid-template-columns: repeat(2, 32px);
+  gap: 5px;
+}
+body.mobile-auto-landscape .emote-btn {
+  width: 32px;
+  height: 32px;
+  font-size: 14px;
+}
+
+body.mobile-auto-landscape .joystick-zone {
+  left: 12px;
+  bottom: 8px;
+  width: 114px;
+  height: 114px;
+}
+body.mobile-auto-landscape .joystick-base {
+  width: 100px;
+  height: 100px;
+}
+body.mobile-auto-landscape .joystick-stick {
+  width: 42px;
+  height: 42px;
+}
+
+body.mobile-auto-landscape .touch-action-buttons {
+  right: 10px;
+  bottom: 10px;
+  gap: 8px;
+}
+body.mobile-auto-landscape .push-btn {
+  width: 68px;
+  height: 68px;
+}
+body.mobile-auto-landscape .item-btn {
+  width: 56px;
+  height: 56px;
+}
+body.mobile-auto-landscape .btn-main-text { font-size: 12.5px; }
+body.mobile-auto-landscape .btn-sub-text { font-size: 9.5px; }
 
 /* ==================== 阶段弹窗 (ROUND_INTRO / ROUND_RESULT) ==================== */
 .stage-overlay {

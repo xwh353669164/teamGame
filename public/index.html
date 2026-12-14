@@ -8,9 +8,9 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- 手机竖屏友好旋转提示条（不强制锁死，竖屏依然可缩放正常游玩） -->
+  <!-- 手机竖屏大厅友好提示条（对局时会自动旋转为满屏横屏） -->
   <div id="orientation-tip" class="orientation-tip">
-    <span>📱 建议将手机旋转至<strong>横屏</strong>游玩，视野更大、双手操控更顺手！</span>
+    <span>📱 对局开始后手机将自动切换为<strong>满屏横屏</strong>模式，建议横握双手游玩！</span>
     <button id="dismiss-orient-btn" type="button" aria-label="关闭提示">✕</button>
   </div>
 
@@ -152,7 +152,9 @@
         <span id="hud-escape-progress" class="hud-pill">进门 0/3 (需≥2人)</span>
       </div>
       <div class="hud-right">
+        <span id="hud-ping" class="hud-ping" title="当前网络延迟">--ms</span>
         <span id="hud-my-score" class="hud-score">⭐ 0 分</span>
+        <button id="btn-fullscreen-land" class="btn btn-ghost btn-xs" type="button" title="切换全屏/横竖屏">⛶ 横屏</button>
         <button id="btn-mute-game" class="btn btn-ghost btn-xs btn-mute-toggle" type="button" aria-label="静音开关">🔊</button>
       </div>
     </header>

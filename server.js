@@ -28,6 +28,8 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: '*' },
+  transports: ['websocket', 'polling'],
+  perMessageDeflate: false, // 实时 20Hz 小包禁用压缩，显著降低延迟与 CPU 开销
   pingInterval: 10000,
   pingTimeout: 20000
 });
@@ -1890,9 +1892,13 @@ function emitPlayingSnapshot(room) {
   const escapedCount = room.players.filter(p => p.escaped).length;
   const requiredEscapes = Math.ceil(room.players.length / 2);
 
-  // 预构造公共非机密部分
-  const publicCoins = level.coins.map(c => ({ id: c.id, x: c.x, y: c.y, collected: c.collected }));
-  const publicItems = level.items.map(it => ({ id: it.id, type: it.type, x: it.x, y: it.y, collected: it.collected }));
+  // 预构造公共非机密部分（仅发送尚未拾取的物品，大幅瘦身 20Hz 网络流量）
+  const publicCoins = level.coins
+    .filter(c => !c.collected)
+    .map(c => ({ id: c.id, x: c.x, y: c.y, collected: false }));
+  const publicItems = level.items
+    .filter(it => !it.collected)
+    .map(it => ({ id: it.id, type: it.type, x: it.x, y: it.y, collected: false }));
   const publicSmokes = room.smokes.map(s => ({
     id: s.id,
     x: Math.round(s.x),
@@ -1922,19 +1928,22 @@ function emitPlayingSnapshot(room) {
         respawning: p.respawnTimer > 0,
         respawnLeft: p.respawnTimer > 0 ? Number(p.respawnTimer.toFixed(1)) : 0,
         invuln: p.invulnTimer > 0,
+        knockback: p.knockbackTimer > 0,
         hasCrown: maskedBySmoke ? false : p.hasCrown,
         emote: maskedBySmoke ? null : p.emote
       };
     });
 
-    // 针对 viewer 裁剪暗标水晶（仅布尔值 isMyTeamCrystal，绝不含 crystal.teamId！）
-    const projectedCrystals = level.crystals.map(c => ({
-      id: c.id,
-      x: c.x,
-      y: c.y,
-      collected: c.collected,
-      isMyTeamCrystal: c.teamId === viewer.teamId
-    }));
+    // 针对 viewer 裁剪暗标水晶（仅未拾取且只发布尔值 isMyTeamCrystal，绝不含 crystal.teamId！）
+    const projectedCrystals = level.crystals
+      .filter(c => !c.collected)
+      .map(c => ({
+        id: c.id,
+        x: c.x,
+        y: c.y,
+        collected: false,
+        isMyTeamCrystal: c.teamId === viewer.teamId
+      }));
 
     // 仅下发公共事件或目标指向 viewer 本人的私密事件（如吃毒水晶飘字）
     const projectedEvents = room.pendingEvents.filter(
@@ -1942,8 +1951,7 @@ function emitPlayingSnapshot(room) {
     );
 
     const myTeam = TEAMS[viewer.teamId];
-
-    sock.emit('gameState', {
+    const snapshotPayload = {
       t: Date.now(),
       state: room.state,
       timeLeft: Math.max(0, Number(room.stateTimer.toFixed(1))),
@@ -1993,7 +2001,14 @@ function emitPlayingSnapshot(room) {
       smokes: publicSmokes,
       banner: activeBanner,
       events: projectedEvents
-    });
+    };
+
+    // 无瞬时事件时走 volatile，防止弱网抖动导致旧位置帧堆积雪崩；有事件时可靠必达
+    if (projectedEvents.length === 0) {
+      sock.volatile.emit('gameState', snapshotPayload);
+    } else {
+      sock.emit('gameState', snapshotPayload);
+    }
   }
 }
 
@@ -2360,6 +2375,13 @@ io.on('connection', (socket) => {
       const res = startNewMatch(room);
       if (typeof ack === 'function') ack(res);
     }
+  });
+
+  /**
+   * 轻量网络延迟探测（客户端每 3 秒测一次真实 RTT）
+   */
+  socket.on('pingCheck', (clientTs, ack) => {
+    if (typeof ack === 'function') ack(clientTs);
   });
 
   /**
