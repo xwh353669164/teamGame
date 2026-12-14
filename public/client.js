@@ -158,6 +158,42 @@
 
   const sfx = new SoundEngine();
 
+  // ======================== 1.5 预加载定制 3D 卡通材质贴图 ========================
+  const texAssets = {
+    floorStone: null,
+    wallBlock: null,
+    bridgeWood: null,
+    pitAbyss: null
+  };
+
+  function preloadGameTextures() {
+    const entries = [
+      ['floorStone', 'assets/floor-stone.jpg'],
+      ['wallBlock', 'assets/wall-block.jpg'],
+      ['bridgeWood', 'assets/bridge-wood.jpg'],
+      ['pitAbyss', 'assets/pit-abyss.jpg']
+    ];
+    for (const [key, src] of entries) {
+      const img = new Image();
+      img.onload = () => {
+        texAssets[key] = img;
+        // 贴图到位后立刻刷新离屏静态底图缓存
+        appState.staticMapKey = '';
+      };
+      img.src = src;
+    }
+  }
+
+  // 24 颗柔和环境飘浮微粒（每关呈现不同氛围色调）
+  const ambientMotes = Array.from({ length: 24 }, (_, i) => ({
+    x: ((i * 73) % LOGIC_W),
+    y: ((i * 47) % LOGIC_H),
+    r: 1.2 + (i % 3) * 0.7,
+    vx: ((i % 2 === 0 ? 1 : -1) * (5 + (i % 5) * 2)),
+    vy: -(6 + (i % 4) * 3),
+    phase: i * 0.9
+  }));
+
   // ======================== 2. 客户端全局状态 ========================
   // 优先直连 WebSocket，避免跨国弱网下被 HTTP Long-Polling 拖慢卡顿
   const socket = io({
@@ -262,6 +298,8 @@
     for (const [k, el] of Object.entries(screens)) {
       el.classList.toggle('active', k === name);
     }
+    document.body.classList.toggle('bg-dim', name === 'lobby' || name === 'vote' || name === 'final');
+    document.body.classList.toggle('bg-game', name === 'game');
     syncMobileOrientationMode();
     if (name === 'game') {
       requestAnimationFrame(resizeCanvas);
@@ -345,7 +383,7 @@
     } else {
       // 桌面与平板横屏
       if (stageW > 920) {
-        availW = stageW - 430;
+        availW = stageW - 472;
       } else if (isTouchVisible) {
         availW = Math.max(300, stageW - 310);
       }
@@ -996,10 +1034,19 @@
   }
 
   /**
-   * 预渲染 2.5D 立体静态地形层到离屏 Canvas，60fps 主循环单次 drawImage 贴图，兼顾惊艳画质与零掉帧
+   * 预渲染 3D 卡通材质 + 2.5D 立体静态地形层到离屏 Canvas
+   * - 第 1 关《破冰广场》：手绘 3D 石砖 + 2.5D 立体铆钉堡垒墙
+   * - 第 2 关《罗生门独木桥》：暖棕木板独木桥 + 紫黑星空旋涡深渊
+   * - 第 3 关《王冠大逃杀》：皇家暗金石砖斗兽场 + 中央王冠金光聚光灯晕
    */
   function ensureStaticMapCache(meta) {
-    const key = `v2_${meta.index}_${meta.number}`;
+    const texSig = [
+      texAssets.floorStone ? '1' : '0',
+      texAssets.wallBlock ? '1' : '0',
+      texAssets.bridgeWood ? '1' : '0',
+      texAssets.pitAbyss ? '1' : '0'
+    ].join('');
+    const key = `v3_${meta.index}_${meta.number}_${texSig}`;
     if (appState.staticMapCanvas && appState.staticMapKey === key) {
       return appState.staticMapCanvas;
     }
@@ -1008,115 +1055,140 @@
     off.height = LOGIC_H;
     const octx = off.getContext('2d');
     const grid = meta.grid;
+    const isBridgeLevel = meta.index === 1;
+    const isRoyalLevel = meta.index === 2;
 
-    // 第一遍：绘制精致科技石板地板、出生区、深渊、扫描圈底色
+    // 第一遍：铺设无缝 3D 卡通石砖地板 / 木桥板 / 星空深渊
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const ch = grid[r][c];
         const x = c * TILE;
         const y = r * TILE;
 
-        // 高级感深空石板微纹理棋盘地板
-        octx.fillStyle = (r + c) % 2 === 0 ? '#111a30' : '#141f38';
-        octx.fillRect(x, y, TILE, TILE);
-        octx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
-        octx.lineWidth = 1;
-        octx.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
+        if (ch === 'P') {
+          // 星空紫黑深渊旋涡贴图
+          if (texAssets.pitAbyss) {
+            const sx = ((c * 64) % 192);
+            const sy = ((r * 64) % 192);
+            octx.drawImage(texAssets.pitAbyss, sx, sy, 64, 64, x, y, TILE, TILE);
+          } else {
+            octx.fillStyle = '#070818';
+            octx.fillRect(x, y, TILE, TILE);
+          }
+          // 深渊内凹暗影边 + 临近地板处醒目暖金警戒边
+          octx.fillStyle = 'rgba(3, 5, 14, 0.35)';
+          octx.fillRect(x, y, TILE, TILE);
+          const isFloor = (nr, nc) => nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && grid[nr][nc] !== 'P' && grid[nr][nc] !== '#';
+          octx.fillStyle = 'rgba(250, 204, 21, 0.72)';
+          if (isFloor(r - 1, c)) octx.fillRect(x, y, TILE, 3.5);
+          if (isFloor(r + 1, c)) octx.fillRect(x, y + TILE - 3.5, TILE, 3.5);
+          if (isFloor(r, c - 1)) octx.fillRect(x, y, 3.5, TILE);
+          if (isFloor(r, c + 1)) octx.fillRect(x + TILE - 3.5, y, 3.5, TILE);
+          continue;
+        }
 
-        // 地板角落微弱铆钉细节
-        octx.fillStyle = 'rgba(148, 163, 184, 0.08)';
-        octx.fillRect(x + 3, y + 3, 2, 2);
+        // 第 2 关中段独木桥区域 (row 4..9) 铺设暖棕木板贴图，其余铺设 3D 石砖贴图
+        const useWood = isBridgeLevel && r >= 4 && r <= 9 && ch !== '#';
+        if (useWood && texAssets.bridgeWood) {
+          const sx = (c % 2) * 80;
+          const sy = (r % 2) * 80;
+          octx.drawImage(texAssets.bridgeWood, sx, sy, 80, 80, x, y, TILE, TILE);
+          // 给独木桥临深渊两侧加上精致深棕木边护杠线
+          octx.fillStyle = 'rgba(42, 22, 8, 0.75)';
+          if (c > 0 && grid[r][c - 1] === 'P') octx.fillRect(x, y, 3, TILE);
+          if (c < COLS - 1 && grid[r][c + 1] === 'P') octx.fillRect(x + TILE - 3, y, 3, TILE);
+        } else if (texAssets.floorStone) {
+          // 2x2 石砖贴图 (160x160) 精准映射到每 2x2 格 (80x80)
+          const sx = (c % 2) * 80;
+          const sy = (r % 2) * 80;
+          octx.drawImage(texAssets.floorStone, sx, sy, 80, 80, x, y, TILE, TILE);
+          if (isRoyalLevel) {
+            // 第 3 关皇家斗兽场暖暗金红氛围调色
+            octx.fillStyle = (r + c) % 2 === 0 ? 'rgba(95, 28, 48, 0.24)' : 'rgba(65, 22, 42, 0.28)';
+            octx.fillRect(x, y, TILE, TILE);
+          }
+        } else {
+          octx.fillStyle = (r + c) % 2 === 0 ? '#15203b' : '#192544';
+          octx.fillRect(x, y, TILE, TILE);
+        }
 
         if (ch === 'S') {
           const sGrad = octx.createLinearGradient(x, y, x, y + TILE);
-          sGrad.addColorStop(0, 'rgba(56, 189, 248, 0.14)');
-          sGrad.addColorStop(1, 'rgba(14, 165, 233, 0.05)');
+          sGrad.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+          sGrad.addColorStop(1, 'rgba(14, 165, 233, 0.08)');
           octx.fillStyle = sGrad;
           octx.fillRect(x + 1, y + 1, TILE - 2, TILE - 2);
-          octx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+          octx.strokeStyle = 'rgba(125, 211, 252, 0.35)';
           octx.strokeRect(x + 2, y + 2, TILE - 4, TILE - 4);
-        } else if (ch === 'P') {
-          // 深渊虚空：深邃紫黑径向深渊 + 临边警戒高光
-          const pGrad = octx.createRadialGradient(x + 20, y + 20, 4, x + 20, y + 20, 26);
-          pGrad.addColorStop(0, '#02040a');
-          pGrad.addColorStop(0.75, '#070818');
-          pGrad.addColorStop(1, '#120f2b');
-          octx.fillStyle = pGrad;
-          octx.fillRect(x, y, TILE, TILE);
-
-          // 凡深渊紧邻可走地板的一侧画黄黑安全警示边，极具立体悬崖感
-          const isFloor = (nr, nc) => nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && grid[nr][nc] !== 'P' && grid[nr][nc] !== '#';
-          octx.fillStyle = 'rgba(250, 204, 21, 0.55)';
-          if (isFloor(r - 1, c)) octx.fillRect(x, y, TILE, 3);
-          if (isFloor(r + 1, c)) octx.fillRect(x, y + TILE - 3, TILE, 3);
-          if (isFloor(r, c - 1)) octx.fillRect(x, y, 3, TILE);
-          if (isFloor(r, c + 1)) octx.fillRect(x + TILE - 3, y, 3, TILE);
-
-          octx.strokeStyle = 'rgba(139, 92, 246, 0.18)';
-          octx.strokeRect(x + 6, y + 6, TILE - 12, TILE - 12);
         } else if (ch === 'Z') {
-          octx.fillStyle = 'rgba(14, 165, 233, 0.12)';
+          octx.fillStyle = 'rgba(14, 165, 233, 0.16)';
           octx.fillRect(x, y, TILE, TILE);
         }
       }
     }
 
-    // 第二遍：先为墙壁投下柔和的 2.5D 地面阴影
+    // 第 3 关中央王冠刷新区铺设柔和皇家金色舞台聚光灯底晕
+    if (isRoyalLevel) {
+      const rg = octx.createRadialGradient(380, 260, 12, 380, 260, 160);
+      rg.addColorStop(0, 'rgba(250, 204, 21, 0.24)');
+      rg.addColorStop(0.6, 'rgba(234, 88, 12, 0.09)');
+      rg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      octx.fillStyle = rg;
+      octx.fillRect(0, 0, LOGIC_W, LOGIC_H);
+    }
+
+    // 第二遍：为每一块 2.5D 堡垒墙壁投下柔和真实的地面长投影
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         if (grid[r][c] !== '#') continue;
         const x = c * TILE;
         const y = r * TILE;
         if (r + 1 < ROWS && grid[r + 1][c] !== '#') {
-          const sh = octx.createLinearGradient(0, y + TILE, 0, y + TILE + 12);
-          sh.addColorStop(0, 'rgba(2, 6, 18, 0.62)');
-          sh.addColorStop(1, 'rgba(2, 6, 18, 0)');
+          const sh = octx.createLinearGradient(0, y + TILE, 0, y + TILE + 15);
+          sh.addColorStop(0, 'rgba(2, 5, 16, 0.72)');
+          sh.addColorStop(1, 'rgba(2, 5, 16, 0)');
           octx.fillStyle = sh;
-          octx.fillRect(x, y + TILE, TILE, 12);
+          octx.fillRect(x, y + TILE, TILE, 15);
         }
         if (c + 1 < COLS && grid[r][c + 1] !== '#') {
-          const shR = octx.createLinearGradient(x + TILE, 0, x + TILE + 8, 0);
-          shR.addColorStop(0, 'rgba(2, 6, 18, 0.35)');
-          shR.addColorStop(1, 'rgba(2, 6, 18, 0)');
+          const shR = octx.createLinearGradient(x + TILE, 0, x + TILE + 10, 0);
+          shR.addColorStop(0, 'rgba(2, 5, 16, 0.42)');
+          shR.addColorStop(1, 'rgba(2, 5, 16, 0)');
           octx.fillStyle = shR;
-          octx.fillRect(x + TILE, y, 8, TILE);
+          octx.fillRect(x + TILE, y, 10, TILE);
         }
       }
     }
 
-    // 第三遍：绘制 2.5D 立体倒角墙块（亮顶面 + 深前立面 + 顶部冷光高光线）
+    // 第三遍：绘制定制 3D 卡通立体铆钉堡垒墙块
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         if (grid[r][c] !== '#') continue;
         const x = c * TILE;
         const y = r * TILE;
 
-        // 墙体暗部前立面底座
-        octx.fillStyle = '#1e2a45';
-        octx.fillRect(x, y, TILE, TILE);
-
-        // 墙体亮部顶面（上移露出 7px 立体前立面）
-        const topGrad = octx.createLinearGradient(x, y, x, y + TILE - 7);
-        topGrad.addColorStop(0, '#455c8a');
-        topGrad.addColorStop(1, '#31446b');
-        octx.fillStyle = topGrad;
-        octx.fillRect(x + 1.5, y + 1.5, TILE - 3, TILE - 9);
-
-        // 顶面顶部 1.5px 金属冷高光边
-        octx.fillStyle = 'rgba(186, 230, 253, 0.25)';
-        octx.fillRect(x + 2, y + 1.5, TILE - 4, 2);
-
-        // 墙体接缝描边
-        octx.strokeStyle = 'rgba(7, 11, 24, 0.72)';
-        octx.lineWidth = 1.2;
+        if (texAssets.wallBlock) {
+          octx.drawImage(texAssets.wallBlock, x, y, TILE, TILE);
+          if (isRoyalLevel) {
+            octx.fillStyle = 'rgba(180, 83, 9, 0.16)';
+            octx.fillRect(x, y, TILE, TILE);
+          }
+        } else {
+          octx.fillStyle = '#253356';
+          octx.fillRect(x, y, TILE, TILE);
+          octx.fillStyle = '#475c8a';
+          octx.fillRect(x + 2, y + 2, TILE - 4, TILE - 9);
+        }
+        octx.strokeStyle = 'rgba(6, 9, 22, 0.55)';
+        octx.lineWidth = 1;
         octx.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
       }
     }
 
-    // 轻微舞台暗角渐晕，让视觉焦点更集中
-    const vig = octx.createRadialGradient(LOGIC_W / 2, LOGIC_H / 2, LOGIC_H * 0.35, LOGIC_W / 2, LOGIC_H / 2, LOGIC_W * 0.65);
+    // 轻微舞台四周暗角，突出竞技场层次感
+    const vig = octx.createRadialGradient(LOGIC_W / 2, LOGIC_H / 2, LOGIC_H * 0.36, LOGIC_W / 2, LOGIC_H / 2, LOGIC_W * 0.66);
     vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    vig.addColorStop(1, 'rgba(4, 7, 16, 0.32)');
+    vig.addColorStop(1, 'rgba(4, 6, 16, 0.34)');
     octx.fillStyle = vig;
     octx.fillRect(0, 0, LOGIC_W, LOGIC_H);
 
@@ -1711,7 +1783,18 @@
       if (!activeIds.has(oldId)) appState.renderPlayers.delete(oldId);
     }
 
-    // 7. 粒子与飘字特效渲染
+    // 7. 粒子、环境飘浮星尘与飘字特效渲染
+    const moteColor = meta.index === 0 ? 'rgba(125, 211, 252, ' : meta.index === 1 ? 'rgba(216, 180, 254, ' : 'rgba(253, 224, 71, ';
+    for (const m of ambientMotes) {
+      m.x = (m.x + m.vx * dt + LOGIC_W) % LOGIC_W;
+      m.y = (m.y + m.vy * dt + LOGIC_H) % LOGIC_H;
+      const a = 0.14 + 0.18 * (0.5 + 0.5 * Math.sin(timeSec * 2.2 + m.phase));
+      ctx.fillStyle = `${moteColor}${a.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     for (let i = appState.particles.length - 1; i >= 0; i--) {
       const pt = appState.particles[i];
       pt.age += dt;
@@ -1790,19 +1873,93 @@
 
     // 底部柔和落地投影
     ctx.beginPath();
-    ctx.ellipse(x, y + PLAYER_R + 1, PLAYER_R * 0.9, 5.2, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(2, 6, 18, 0.48)';
+    ctx.ellipse(x, y + PLAYER_R + 2, PLAYER_R * 0.94, 5.4, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(2, 5, 16, 0.54)';
     ctx.fill();
+
+    // 3D 小豆人左右交替迈动的可爱小短脚
+    const stride = isMoving ? Math.sin(timeSec * 18) * 3.5 : 0;
+    const fxFoot = Math.cos(rp.rAngle);
+    const fyFoot = Math.sin(rp.rAngle);
+    const pxFoot = -fyFoot;
+    const pyFoot = fxFoot;
+    for (const side of [-1, 1]) {
+      const stepOff = side * stride;
+      const footX = x + pxFoot * side * 5.2 + fxFoot * stepOff;
+      const footY = y + PLAYER_R - 1.5 + pyFoot * side * 2.4 + fyFoot * stepOff * 0.5;
+      ctx.beginPath();
+      ctx.arc(footX, footY, 3.6, 0, Math.PI * 2);
+      ctx.fillStyle = p.inSmoke ? '#334155' : p.avatarColor;
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = p.inSmoke ? '#94a3b8' : '#ffffff';
+      ctx.stroke();
+    }
 
     // Q 弹果冻挤压弹性动画（移动时轻快起伏）
     const bounce = isMoving ? Math.sin(timeSec * 16 + x * 0.08) : Math.sin(timeSec * 3.2 + y * 0.05) * 0.25;
     const scaleX = 1 - bounce * 0.06;
     const scaleY = 1 + bounce * 0.06;
-    const hopY = isMoving ? -Math.abs(bounce) * 2.2 : 0;
+    const hopY = isMoving ? -Math.abs(bounce) * 2.4 : 0;
 
     ctx.save();
     ctx.translate(x, y + hopY);
     ctx.scale(scaleX, scaleY);
+
+    // 雾外：根据 playerId 绘制可爱的随机小装饰（纯外观，与阵营完全无关！）
+    if (!p.inSmoke) {
+      const accType = (p.id.charCodeAt(p.id.length - 1) || 0) % 4;
+      if (accType === 0) {
+        // 萌系绿芽苗
+        ctx.strokeStyle = '#22c55e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -PLAYER_R);
+        ctx.quadraticCurveTo(1, -PLAYER_R - 6, 5, -PLAYER_R - 8);
+        ctx.stroke();
+        ctx.fillStyle = '#4ade80';
+        ctx.beginPath();
+        ctx.ellipse(6, -PLAYER_R - 8, 4, 2.2, -0.4, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (accType === 1) {
+        // 可爱双猫耳
+        for (const s of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(s * 5, -PLAYER_R + 2);
+          ctx.lineTo(s * 10, -PLAYER_R - 5);
+          ctx.lineTo(s * 11, -PLAYER_R + 4);
+          ctx.closePath();
+          ctx.fillStyle = p.avatarColor;
+          ctx.fill();
+          ctx.lineWidth = 1.8;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+        }
+      } else if (accType === 2) {
+        // 俏皮小圆呆毛
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(0, -PLAYER_R);
+        ctx.quadraticCurveTo(-3, -PLAYER_R - 6, 2, -PLAYER_R - 7);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(3, -PLAYER_R - 7, 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = '#fde047';
+        ctx.fill();
+      } else {
+        // 小恶魔/萌角装饰
+        for (const s of [-1, 1]) {
+          ctx.beginPath();
+          ctx.arc(s * 7.5, -PLAYER_R + 1, 3.6, 0, Math.PI * 2);
+          ctx.fillStyle = p.avatarColor;
+          ctx.fill();
+          ctx.lineWidth = 1.8;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+        }
+      }
+    }
 
     // 角色圆球主体（浓雾内统一变为深灰色无名圆球）
     ctx.beginPath();
@@ -1813,15 +1970,15 @@
     if (!p.inSmoke) {
       // 立体糖果果冻暗部渐变 + 顶部柔和月牙高光
       const shade = ctx.createRadialGradient(-4, -5, 2, 0, 0, PLAYER_R + 2);
-      shade.addColorStop(0, 'rgba(255, 255, 255, 0.36)');
+      shade.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
       shade.addColorStop(0.55, 'rgba(255, 255, 255, 0)');
-      shade.addColorStop(1, 'rgba(15, 23, 42, 0.28)');
+      shade.addColorStop(1, 'rgba(15, 23, 42, 0.3)');
       ctx.fillStyle = shade;
       ctx.fill();
 
       ctx.beginPath();
-      ctx.ellipse(-4, -6.5, 4.5, 2.2, -0.45, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.ellipse(-4, -6.5, 4.8, 2.3, -0.45, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.56)';
       ctx.fill();
     }
 
@@ -1831,14 +1988,13 @@
     ctx.strokeStyle = p.inSmoke ? '#94a3b8' : '#ffffff';
     ctx.stroke();
 
-    // 雾外绘制会眨眼的大眼睛与萌萌腮红
+    // 雾外绘制会眨眼的大眼睛与萌萌腮红（被击退时变晕眩惊讶表情！）
     if (!p.inSmoke) {
       const fx = Math.cos(rp.rAngle);
       const fy = Math.sin(rp.rAngle);
       const px = -fy;
       const py = fx;
 
-      // 每 ~3.8 秒自然眨眼一次
       const blinkPhase = (timeSec + (p.id.charCodeAt(p.id.length - 1) || 0) * 0.7) % 3.8;
       const isBlinking = blinkPhase > 3.68;
 
@@ -1848,11 +2004,21 @@
 
         // 粉红小腮红
         ctx.beginPath();
-        ctx.arc(ex - fx * 1.4 + px * side * 2.2, ey - fy * 1.4 + py * side * 2.2 + 2.2, 2.2, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(244, 63, 94, 0.38)';
+        ctx.arc(ex - fx * 1.4 + px * side * 2.2, ey - fy * 1.4 + py * side * 2.2 + 2.2, 2.3, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.44)';
         ctx.fill();
 
-        if (isBlinking) {
+        if (p.knockback) {
+          // 被推飞晕眩 >< 表情
+          ctx.beginPath();
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1.8;
+          ctx.moveTo(ex - 2.4, ey - 2);
+          ctx.lineTo(ex + 2.4, ey + 2);
+          ctx.moveTo(ex + 2.4, ey - 2);
+          ctx.lineTo(ex - 2.4, ey + 2);
+          ctx.stroke();
+        } else if (isBlinking) {
           ctx.beginPath();
           ctx.strokeStyle = '#0f172a';
           ctx.lineWidth = 1.6;
@@ -1872,10 +2038,20 @@
           ctx.fillStyle = '#0f172a';
           ctx.fill();
 
-          // 亮晶晶的白色高光点
           ctx.beginPath();
-          ctx.arc(pupilX - 0.7, pupilY - 0.7, 0.75, 0, Math.PI * 2);
+          ctx.arc(pupilX - 0.7, pupilY - 0.7, 0.8, 0, Math.PI * 2);
           ctx.fillStyle = '#ffffff';
+          ctx.fill();
+        }
+      }
+
+      // 被推飞时头顶冒出两颗转圈小金星
+      if (p.knockback) {
+        for (let s = 0; s < 2; s++) {
+          const sa = timeSec * 12 + s * Math.PI;
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.arc(Math.cos(sa) * 10, -PLAYER_R - 4 + Math.sin(sa) * 3, 2.5, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -2511,6 +2687,7 @@
 
   // ======================== 13. 初始化启动 ========================
   function boot() {
+    preloadGameTextures();
     updateMuteButtons();
     const savedNick = localStorage.getItem('st_nickname');
     if (savedNick) {
