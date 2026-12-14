@@ -1922,6 +1922,8 @@ function emitPlayingSnapshot(room) {
         avatarColor: maskedBySmoke ? '#475569' : p.avatarColor,
         x: Math.round(p.x * 10) / 10,
         y: Math.round(p.y * 10) / 10,
+        vx: Math.round(p.vx),
+        vy: Math.round(p.vy),
         facingAngle: Number(p.facingAngle.toFixed(2)),
         inSmoke: maskedBySmoke,
         escaped: p.escaped,

@@ -192,7 +192,7 @@
     particles: [],   // { x, y, vx, vy, color, size, age, maxAge }
     seenBannerId: null,
 
-    // 输入状态（供客户端 0 延迟移动预测与服务端同步共用）
+    // 输入状态（供客户端 0 延迟移动预测与服务端智能节流同步共用）
     keys: new Set(),
     joyActive: false,
     joyPointerId: null,
@@ -202,6 +202,10 @@
     curInputY: 0,
     lastSentDx: 0,
     lastSentDy: 0,
+    lastInputSendAt: 0,
+    pendingInputTimer: null,
+    lastLocalPushAt: 0,
+    lastSnapRecvAt: 0,
 
     // 手机竖屏自动 90° 满屏横屏旋转状态
     isRotatedLandscape: false,
@@ -933,18 +937,29 @@
   function consumeServerEvents(events) {
     if (!Array.isArray(events)) return;
     for (const e of events) {
-      if (e.sound) sfx.play(e.sound);
-
       if (e.type === 'pushWave') {
-        appState.pushWaves.push({
-          x: e.x,
-          y: e.y,
-          angle: e.angle,
-          radius: e.radius || 65,
-          age: 0,
-          maxAge: 0.26
-        });
-      } else if (e.type === 'floatText') {
+        // 若客户端刚刚在本地 0ms 瞬发过本人的推搡波纹与音效，则忽略此次回包防重复播放
+        const me = appState.snapshot && appState.snapshot.players.find(p => p.isSelf);
+        const isDuplicateSelfPush =
+          me &&
+          performance.now() - appState.lastLocalPushAt < 650 &&
+          Math.hypot(e.x - me.x, e.y - me.y) < 60;
+        if (!isDuplicateSelfPush) {
+          if (e.sound) sfx.play(e.sound);
+          appState.pushWaves.push({
+            x: e.x,
+            y: e.y,
+            angle: e.angle,
+            radius: e.radius || 65,
+            age: 0,
+            maxAge: 0.26
+          });
+        }
+        continue;
+      }
+
+      if (e.sound) sfx.play(e.sound);
+      if (e.type === 'floatText') {
         appState.floatTexts.push({
           x: e.x,
           y: e.y,
@@ -1432,15 +1447,23 @@
           rp.ry += (p.y - rp.ry) * softK;
         }
       } else {
-        // 其他玩家或本人被击退时：顺滑插值跟随服务端权威位置
-        const jump = Math.hypot(p.x - rp.rx, p.y - rp.ry);
+        // 其他玩家或本人被击退时：结合速度外推(Dead Reckoning，最多外推160ms)消除跨国丢包顿卡
+        const sinceSnap = Math.min(0.16, Math.max(0, (performance.now() - appState.lastSnapRecvAt) / 1000));
+        const predTarget = {
+          rx: p.x + (p.vx || 0) * sinceSnap,
+          ry: p.y + (p.vy || 0) * sinceSnap
+        };
+        if (p.vx || p.vy) {
+          resolveLocalWallCollisions(predTarget, grid);
+        }
+        const jump = Math.hypot(predTarget.rx - rp.rx, predTarget.ry - rp.ry);
         const k = p.knockback ? kbLerpK : remoteLerpK;
         if (jump > 110) {
-          rp.rx = p.x;
-          rp.ry = p.y;
+          rp.rx = predTarget.rx;
+          rp.ry = predTarget.ry;
         } else {
-          rp.rx += (p.x - rp.rx) * k;
-          rp.ry += (p.y - rp.ry) * k;
+          rp.rx += (predTarget.rx - rp.rx) * k;
+          rp.ry += (predTarget.ry - rp.ry) * k;
         }
         rp.rAngle = p.facingAngle;
       }
@@ -1660,11 +1683,62 @@
     appState.curInputX = dx;
     appState.curInputY = dy;
 
-    if (Math.abs(dx - appState.lastSentDx) > 0.01 || Math.abs(dy - appState.lastSentDy) > 0.01) {
-      appState.lastSentDx = dx;
-      appState.lastSentDy = dy;
-      socket.emit('playerInput', { dx, dy });
+    // 量化到 2 位小数并做 20Hz(50ms) 上行节流，防止手机 120Hz 摇杆滑动洪泛堵死跨国链路；
+    // 启停与大幅变向(差值>0.35) 0 延迟立即发送，保证操控零滞后
+    const qx = Math.round(dx * 50) / 50;
+    const qy = Math.round(dy * 50) / 50;
+    const diff = Math.hypot(qx - appState.lastSentDx, qy - appState.lastSentDy);
+    if (diff < 0.02 && (qx !== 0 || qy !== 0 || (appState.lastSentDx === 0 && appState.lastSentDy === 0))) {
+      return;
     }
+
+    const now = performance.now();
+    const isStopOrStart =
+      (qx === 0 && qy === 0 && (appState.lastSentDx !== 0 || appState.lastSentDy !== 0)) ||
+      (appState.lastSentDx === 0 && appState.lastSentDy === 0 && (qx !== 0 || qy !== 0));
+    const urgent = isStopOrStart || diff > 0.35;
+
+    const flushInput = () => {
+      if (appState.pendingInputTimer) {
+        clearTimeout(appState.pendingInputTimer);
+        appState.pendingInputTimer = null;
+      }
+      appState.lastSentDx = Math.round(appState.curInputX * 50) / 50;
+      appState.lastSentDy = Math.round(appState.curInputY * 50) / 50;
+      appState.lastInputSendAt = performance.now();
+      socket.emit('playerInput', { dx: appState.lastSentDx, dy: appState.lastSentDy });
+    };
+
+    if (urgent || now - appState.lastInputSendAt >= 50) {
+      flushInput();
+    } else if (!appState.pendingInputTimer) {
+      appState.pendingInputTimer = setTimeout(flushInput, 50 - (now - appState.lastInputSendAt));
+    }
+  }
+
+  /**
+   * 推搡 0ms 本地瞬发反馈（波纹 + 音效立刻响应，服务端权威判定正常生效）
+   */
+  function sendPushWithLocalFeedback() {
+    sfx.ensure();
+    const snap = appState.snapshot;
+    if (appState.screen === 'game' && snap && snap.state === 'PLAYING' && snap.self.pushCooldown <= 0.05) {
+      const me = snap.players.find(p => p.isSelf);
+      if (me && !me.escaped && !me.respawning) {
+        const rp = appState.renderPlayers.get(me.id);
+        appState.lastLocalPushAt = performance.now();
+        sfx.play('push');
+        appState.pushWaves.push({
+          x: rp ? rp.rx : me.x,
+          y: rp ? rp.ry : me.y,
+          angle: rp ? rp.rAngle : me.facingAngle,
+          radius: 65,
+          age: 0,
+          maxAge: 0.26
+        });
+      }
+    }
+    socket.emit('playerAction', { type: 'push' });
   }
 
   // 键盘监听
@@ -1678,7 +1752,7 @@
       computeAndSendMovement();
     } else if (e.code === 'Space') {
       e.preventDefault();
-      if (!e.repeat) socket.emit('playerAction', { type: 'push' });
+      if (!e.repeat) sendPushWithLocalFeedback();
     } else if (e.code === 'KeyE') {
       e.preventDefault();
       if (!e.repeat) socket.emit('playerAction', { type: 'useItem' });
@@ -1784,8 +1858,7 @@
     const now = performance.now();
     if (now - lastPushTrig < 120) return;
     lastPushTrig = now;
-    sfx.ensure();
-    socket.emit('playerAction', { type: 'push' });
+    sendPushWithLocalFeedback();
   };
   $('btn-touch-push').addEventListener('pointerdown', triggerPushBtn);
   $('btn-touch-push').addEventListener('click', triggerPushBtn);
@@ -2089,6 +2162,7 @@
     $('overlay-round-result').classList.add('hidden');
 
     appState.snapshot = snap;
+    appState.lastSnapRecvAt = performance.now();
     updateHUDFromSnapshot(snap);
     consumeServerEvents(snap.events);
   });
