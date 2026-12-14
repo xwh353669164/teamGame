@@ -1413,17 +1413,21 @@
           rp.rAngle = p.facingAngle;
         }
 
-        // 与服务端权威坐标柔和纠偏（移动中允许正常 RTT 超前量，停止或偏差过大时平滑收敛）
+        // 按实时 RTT 动态计算合理预测超前量，避免 200~350ms 跨海延迟下出现回拉感
+        const rttSec = Math.min(0.45, Math.max(0.06, (appState.pingMs || 180) / 1000));
+        const allowedLead = Math.max(22, rttSec * BASE_SPEED + 14);
+        const snapThreshold = Math.max(115, allowedLead + 60);
+
         const err = Math.hypot(p.x - rp.rx, p.y - rp.ry);
-        if (err > 95) {
+        if (err > snapThreshold) {
           rp.rx = p.x;
           rp.ry = p.y;
         } else if (inputMag <= 0.01) {
-          const settleK = 1 - Math.exp(-14 * dt);
+          const settleK = 1 - Math.exp(-12 * dt);
           rp.rx += (p.x - rp.rx) * settleK;
           rp.ry += (p.y - rp.ry) * settleK;
-        } else if (err > 18) {
-          const softK = 1 - Math.exp(-4.5 * dt);
+        } else if (err > allowedLead) {
+          const softK = 1 - Math.exp(-3.5 * dt);
           rp.rx += (p.x - rp.rx) * softK;
           rp.ry += (p.y - rp.ry) * softK;
         }
